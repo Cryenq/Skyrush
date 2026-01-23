@@ -2,6 +2,7 @@ package com.cryenq.skyrushcore;
 
 import com.cryenq.skyrushcore.command.LobbyCommand;
 import com.cryenq.skyrushcore.command.SetLobbyCommand;
+import com.cryenq.skyrushcore.command.Test1uicommand;
 import com.cryenq.skyrushcore.config.ConfigManager;
 import com.cryenq.skyrushcore.listener.PlayerJoinListener;
 import com.cryenq.skyrushcore.manager.InstanceManager;
@@ -157,6 +158,9 @@ public class SkyrushCorePlugin extends JavaPlugin {
         // /setlobby command - admin command to set spawn point
         this.getCommandRegistry().registerCommand(new SetLobbyCommand(instanceManager));
         LOGGER.atInfo().log("[SkyrushCore] Registered /setlobby command!");
+
+        this.getCommandRegistry().registerCommand(new Test1uicommand());
+        LOGGER.atInfo().log("[SkyrushCore] Registered /example command for ui test!");
     }
 
     /**
