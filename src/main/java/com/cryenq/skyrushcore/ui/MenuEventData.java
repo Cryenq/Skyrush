@@ -5,34 +5,16 @@ import com.hypixel.hytale.codec.KeyedCodec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 
 /**
- * MenuEventData - Data packet for minigame selector button clicks.
- * <p>
- * The BuilderCodec tells Hytale how to deserialize JSON data from the UI
- * into this Java object when a button is clicked.
- * 
- * @author Cryenq
+ * MenuEventData - Data carrier for UI events.
+ * Used to transfer data (like which game was clicked) from Client to Server.
  */
 public class MenuEventData {
 
-    /**
-     * Codec for JSON serialization/deserialization.
-     * Maps JSON keys to Java fields.
-     */
+    // Codec definition to serialize/deserialize this object
     public static final BuilderCodec<MenuEventData> CODEC = BuilderCodec
             .builder(MenuEventData.class, MenuEventData::new)
-            .append(new KeyedCodec<>("Action", Codec.STRING), (d, v) -> d.action = v, d -> d.action)
-            .add()
-            .append(new KeyedCodec<>("Game", Codec.STRING), (d, v) -> d.game = v, d -> d.game)
-            .add()
+            .addField(new KeyedCodec<>("GameName", Codec.STRING), (d, v) -> d.gameName = v, d -> d.gameName)
             .build();
 
-    /** The action type, e.g. "play", "info" */
-    public String action;
-
-    /** The game identifier, e.g. "skyrush", "bedwars" */
-    public String game;
-
-    public MenuEventData() {
-        // Required for codec
-    }
+    public String gameName; // e.g. "Skyrush", "Bedwars"
 }

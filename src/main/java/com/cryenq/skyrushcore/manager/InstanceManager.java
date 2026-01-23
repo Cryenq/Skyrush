@@ -252,4 +252,31 @@ public class InstanceManager {
     public int getActiveInstanceCount() {
         return activeInstances.size();
     }
+
+    /**
+     * Teleports a player to a specific game instance/world.
+     * 
+     * @param store     The entity store (required for component addition)
+     * @param ref       The player entity reference
+     * @param worldName The name/ID of the world to teleport to
+     */
+    public void sendToGame(Store<EntityStore> store, Ref<EntityStore> ref, String worldName) {
+        World world = Universe.get().getWorld(worldName);
+        if (world == null) {
+            // Check active instances
+            world = activeInstances.get(worldName);
+        }
+
+        if (world != null) {
+            Vector3d position = new Vector3d(0, 100, 0);
+            Vector3f rotation = new Vector3f(0f, 0f, 0f);
+
+            Teleport teleport = Teleport.createForPlayer(world, position, rotation);
+            store.addComponent(ref, Teleport.getComponentType(), teleport);
+
+            LOGGER.atInfo().log("[InstanceManager] Sending player to game world: %s", worldName);
+        } else {
+            LOGGER.atWarning().log("[InstanceManager] Could not find world/instance: %s", worldName);
+        }
+    }
 }
