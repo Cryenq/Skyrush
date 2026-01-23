@@ -7,10 +7,12 @@ import com.cryenq.skyrushcore.config.ConfigManager;
 import com.cryenq.skyrushcore.listener.PlayerJoinListener;
 import com.cryenq.skyrushcore.manager.InstanceManager;
 import com.cryenq.skyrushcore.manager.LobbyInventoryManager;
+import com.cryenq.skyrushcore.ui.MinigameSelectorPage;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerReadyEvent;
+import com.hypixel.hytale.server.core.modules.interaction.interaction.config.server.OpenCustomUIInteraction;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 
@@ -136,11 +138,16 @@ public class SkyrushCorePlugin extends JavaPlugin {
     /**
      * Registers custom interactions (item right-click handlers).
      */
-    /**
-     * Registers custom interactions (item right-click handlers).
-     */
     private void registerInteractions() {
-        // UI implementation removed for manual setup
+        // Register the MinigameSelectorPage
+        // Binds the "skyrush:open_menu" interaction (from Voidheart item) directly to
+        // this page.
+        OpenCustomUIInteraction.registerSimple(
+                this,
+                MinigameSelectorPage.class,
+                "skyrush:open_menu",
+                MinigameSelectorPage::new);
+        LOGGER.atInfo().log("[SkyrushCore] Registered skyrush:open_menu UI page");
     }
 
     /**

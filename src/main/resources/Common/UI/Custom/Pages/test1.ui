@@ -5,4 +5,16 @@ Group {
   Background: #2a2a2a;
   Anchor: (Width: 800, Height: 500);
   Padding: (Full: 0);
+  $C.@PageOverlay #PageOverlay6a120b69 {
+    LayoutMode: None;
+    Background: (Color: #ffffff);
+    Padding: (Full: 0);
+    Label #Title {
+      Background: (Color: );
+      Anchor: (MinWidth: 0, Left: 0, Top: 0, Bottom: 350, Full: 0, Horizontal: 0, Vertical: -3);
+      FlexWeight: 1;
+      Text: "Skyrush Minigames";
+      Style: (TextColor: #00afdb, FontSize: 24, RenderBold: true, Alignment: Center);
+    }
+  }
 }

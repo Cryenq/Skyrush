@@ -1,0 +1,13 @@
+Group {
+  LayoutMode: Top;
+  Alignment: Center;
+  Padding: (Full: 20);
+  Background: #222222(0.9);
+  Anchor: (Width: 400, Height: 300);
+  
+  Label #Title {
+    Text: "Skyrush Games";
+    Style: (FontSize: 30, TextColor: #00FF00, Alignment: Center);
+    Anchor: (Height: 50);
+  }
+}
