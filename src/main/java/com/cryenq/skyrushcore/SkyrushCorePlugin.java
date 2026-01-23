@@ -107,7 +107,7 @@ public class SkyrushCorePlugin extends JavaPlugin {
 
         // /setlobby command - admin command to set spawn point
         this.getCommandRegistry().registerCommand(new SetLobbyCommand(instanceManager));
-        LOGGER.atInfo().log("[SkyrushCore] Registered /setlobby command");
+        LOGGER.atInfo().log("[SkyrushCore] Registered /setlobby command!");
     }
 
     /**
