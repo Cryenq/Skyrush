@@ -31,8 +31,8 @@ public class MinigameSelectorPage extends BasicCustomUIPage {
      */
     @Override
     public void build(@Nonnull UICommandBuilder cmd) {
-        // Load the simple test UI file
-        cmd.append("Pages/GameMenu_Simple.ui");
-        LOGGER.atInfo().log("[MinigameSelectorPage] Loading UI file Pages/GameMenu_Simple.ui");
+        // Load the UI file
+        cmd.append("Pages/GameMenu.ui");
+        LOGGER.atInfo().log("[MinigameSelectorPage] Loading UI file Pages/GameMenu.ui");
     }
 }

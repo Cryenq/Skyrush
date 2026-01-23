@@ -1,6 +1,3 @@
-// Simple Test Menu
-// No external imports to avoid path issues
-
 Group {
   LayoutMode: Top;
   Alignment: Center;
@@ -8,15 +5,9 @@ Group {
   Background: #222222(0.9);
   Anchor: (Width: 400, Height: 300);
   
-  Label {
+  Label #TestLabel {
     Text: "TEST MENU WORKS";
     Style: (FontSize: 30, TextColor: #00FF00, Alignment: Center);
     Anchor: (Height: 50);
-  }
-  
-  Label {
-    Text: "If you see this, UI loading is fixed.";
-    Style: (FontSize: 16, TextColor: #FFFFFF, Alignment: Center);
-    Anchor: (Height: 30);
   }
 }
