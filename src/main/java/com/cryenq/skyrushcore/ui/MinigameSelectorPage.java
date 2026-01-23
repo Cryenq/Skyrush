@@ -34,8 +34,8 @@ public class MinigameSelectorPage extends InteractiveCustomUIPage<MinigameSelect
     @Override
     public void build(@Nonnull Ref<EntityStore> ref, @Nonnull UICommandBuilder uiCommandBuilder, @Nonnull UIEventBuilder uiEventBuilder, @Nonnull Store<EntityStore> store) {
         // Load the UI file relative to Common/UI/Custom/
-        uiCommandBuilder.append("Pages/GameMenu.ui");
-        LOGGER.atInfo().log("[MinigameSelectorPage] Loading UI file Pages/GameMenu.ui");
+        uiCommandBuilder.append("Pages/gamemenu.ui");
+        LOGGER.atInfo().log("[MinigameSelectorPage] Loading UI file Pages/gamemenu.ui");
     }
 
     @Override
