@@ -61,6 +61,10 @@ tasks.named<ProcessResources>("processResources") {
 }
 
 tasks.withType<Jar> {
+    // IMPORTANT: Ensure resources are copied into the JAR
+    from("src/main/resources")
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
     manifest {
         attributes["Specification-Title"] = rootProject.name
         attributes["Specification-Version"] = version
