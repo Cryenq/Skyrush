@@ -6,7 +6,6 @@ import com.cryenq.skyrushcore.config.ConfigManager;
 import com.cryenq.skyrushcore.listener.PlayerJoinListener;
 import com.cryenq.skyrushcore.manager.InstanceManager;
 import com.cryenq.skyrushcore.manager.LobbyInventoryManager;
-import com.cryenq.skyrushcore.ui.MinigameSelectorPage;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
@@ -140,22 +139,7 @@ public class SkyrushCorePlugin extends JavaPlugin {
      * Registers custom interactions (item right-click handlers).
      */
     private void registerInteractions() {
-        // Register the OpenMenuInteraction codec - REQUIRED for the client to know how
-        // to open it
-        // Note: Using a custom interaction here, or standard if available.
-        // Since we removed OpenMenuInteraction.java, we should use a standard way or
-        // recreate it if needed.
-        // BUT the user asked to implement "Level 2".
-        // Usually InteractiveCustomUIPage involves an interaction that *opens* it.
-        // Let's reuse the OpenCustomUIInteraction helperServer-side.
-
-        com.hypixel.hytale.server.core.modules.interaction.interaction.config.server.OpenCustomUIInteraction
-                .registerSimple(
-                        this,
-                        MinigameSelectorPage.class,
-                        "skyrush:game_menu",
-                        MinigameSelectorPage::new);
-        LOGGER.atInfo().log("[SkyrushCore] Registered skyrush:game_menu UI page");
+        // UI implementation removed for manual setup
     }
 
     /**
