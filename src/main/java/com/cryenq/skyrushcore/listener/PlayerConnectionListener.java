@@ -80,15 +80,18 @@ public class PlayerConnectionListener extends RefSystem<EntityStore> {
 
         /*
          * THREAD-SAFETY:
-         * We're on the player's current world thread.
-         * sendToHub() adds a Teleport component which is processed by
-         * Hytale's teleportation system for safe cross-world transfers.
+         * We're inside a RefSystem (onEntityAdded), so the Store is processing.
+         * We MUST use the CommandBuffer for deferred component writes!
+         * 
+         * Per Technische Spezifikation:
+         * "Schreiben (Deferred) → commandBuffer.addComponent(entityRef, new MyComponent())"
          */
 
-        boolean success = plugin.getInstanceManager().sendToHub(store, ref, playerRef);
+        boolean success = plugin.getInstanceManager().sendToHub(commandBuffer, ref, playerRef);
 
         if (success) {
-            LOGGER.atInfo().log("[PlayerConnectionListener] Sent player %s to lobby", playerRef.getUsername());
+            LOGGER.atInfo().log("[PlayerConnectionListener] Queued teleport to lobby for player %s",
+                    playerRef.getUsername());
         } else {
             LOGGER.atInfo().log("[PlayerConnectionListener] Could not send %s to lobby (not configured)",
                     playerRef.getUsername());

@@ -4,6 +4,7 @@ import com.cryenq.skyrushcore.SkyrushCorePlugin;
 import com.cryenq.skyrushcore.config.ConfigManager;
 import com.cryenq.skyrushcore.config.LobbySpawnData;
 import com.hypixel.hytale.builtin.instances.InstancesPlugin;
+import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.logger.HytaleLogger;
@@ -31,10 +32,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * - ALL entity modifications (teleports, inventory changes) use the Teleport
  * component
  * <p>
- * CRITICAL: Never access ECS data outside of world.execute() or a
- * TickingSystem!
- * Doing so will cause IllegalStateException as per Hytale's Thread-per-World
- * model.
+ * CRITICAL: When called from a RefSystem, use the CommandBuffer overload for
+ * deferred writes!
+ * Direct store.addComponent() within a system causes IllegalStateException.
  * 
  * @author Cryenq
  */
@@ -107,14 +107,70 @@ public class InstanceManager {
     }
 
     /**
-     * Safely teleports a player to the hub/lobby world.
+     * Safely teleports a player to the hub/lobby world using CommandBuffer
+     * (deferred write).
      * <p>
-     * CRITICAL THREAD-SAFETY:
-     * This method adds a Teleport component to the player entity.
-     * The Teleport component is processed by Hytale's teleportation system,
-     * which handles cross-world transfers safely.
+     * CRITICAL: Use this overload when calling from a RefSystem
+     * (onEntityAdded/onEntityRemove)!
+     * The CommandBuffer defers the component addition until the end of the tick
+     * cycle,
+     * preventing "Store is currently processing" errors.
      * 
-     * @param store     The entity store (must be called from world thread)
+     * @param commandBuffer The command buffer for deferred writes
+     * @param ref           The entity reference for the player
+     * @param playerRef     The player reference component
+     * @return true if teleport was initiated, false if lobby not configured
+     */
+    public boolean sendToHub(CommandBuffer<EntityStore> commandBuffer, Ref<EntityStore> ref, PlayerRef playerRef) {
+        LobbySpawnData spawnData = lobbySpawn.get();
+
+        if (spawnData == null) {
+            LOGGER.atWarning().log("[InstanceManager] Cannot send player to hub - lobby spawn not configured!");
+            return false;
+        }
+
+        // Get the lobby world
+        World lobbyWorld = Universe.get().getWorld(spawnData.getWorldName());
+
+        if (lobbyWorld == null) {
+            LOGGER.atWarning().log("[InstanceManager] Lobby world '%s' not found!",
+                    spawnData.getWorldName());
+            return false;
+        }
+
+        // Create position and rotation vectors
+        Vector3d position = new Vector3d(spawnData.getX(), spawnData.getY(), spawnData.getZ());
+        Vector3f rotation = new Vector3f(0.0f, 0.0f, 0.0f); // Default rotation
+
+        /*
+         * CRITICAL: Using CommandBuffer for deferred component addition!
+         * 
+         * When called from a RefSystem (onEntityAdded), the store is processing.
+         * Direct store.addComponent() would cause IllegalStateException.
+         * CommandBuffer.addComponent() defers the write until the tick cycle ends.
+         * 
+         * Per Technische Spezifikation:
+         * "Schreiben (Deferred) → commandBuffer.addComponent(...)"
+         */
+        Teleport teleportComponent = Teleport.createForPlayer(lobbyWorld, position, rotation);
+        commandBuffer.addComponent(ref, Teleport.getComponentType(), teleportComponent);
+
+        LOGGER.atInfo().log("[InstanceManager] Teleporting player %s to hub at (%.2f, %.2f, %.2f)",
+                playerRef.getUsername(), position.getX(), position.getY(), position.getZ());
+
+        return true;
+    }
+
+    /**
+     * Safely teleports a player to the hub/lobby world (direct write).
+     * <p>
+     * WARNING: Do NOT call this from a RefSystem! Use the CommandBuffer overload
+     * instead.
+     * This is for use from commands (AbstractPlayerCommand) which run outside the
+     * processing loop.
+     * 
+     * @param store     The entity store (must be called from world thread, NOT from
+     *                  a system)
      * @param ref       The entity reference for the player
      * @param playerRef The player reference component
      * @return true if teleport was initiated, false if lobby not configured
@@ -141,17 +197,7 @@ public class InstanceManager {
         Vector3f rotation = new Vector3f(0.0f, 0.0f, 0.0f); // Default rotation
 
         /*
-         * CRITICAL: Using Teleport component for thread-safe teleportation!
-         * 
-         * Hytale uses a Thread-per-World model. Each world processes entities on its
-         * own thread.
-         * Adding a Teleport component triggers Hytale's built-in teleportation system,
-         * which safely handles:
-         * - Cross-world transfers
-         * - Entity state preservation
-         * - Thread synchronization
-         * 
-         * This is the correct pattern per the decompiled API (see InstancesPlugin).
+         * Direct store write - only safe from commands, NOT from systems!
          */
         Teleport teleportComponent = Teleport.createForPlayer(lobbyWorld, position, rotation);
         store.addComponent(ref, Teleport.getComponentType(), teleportComponent);
