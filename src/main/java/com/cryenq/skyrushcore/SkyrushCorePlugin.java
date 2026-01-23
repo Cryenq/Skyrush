@@ -132,7 +132,7 @@ public class SkyrushCorePlugin extends JavaPlugin {
         if (lobbySpawn != null && lobbySpawn.getWorldName().equals(worldName)) {
             // Player is in lobby world - prepare their inventory
             lobbyInventoryManager.prepareLobbyInventory(player);
-            LOGGER.atInfo().log("[SkyrushCore] Prepared lobby inventory for %s", player.getPlayerRef().getUsername());
+            LOGGER.atInfo().log("[SkyrushCore] Prepared lobby inventory for player in %s", worldName);
         }
     }
 
