@@ -1,0 +1,110 @@
+// Skyrush Minigame Selector Menu
+// Generated for SkyrushCore Plugin
+$C = "../Common.ui";
+
+Group {
+  LayoutMode: Center;
+  
+  Group #MainPanel {
+    Background: #1a1a2e(0.95);
+    Anchor: (Width: 700, Height: 500);
+    LayoutMode: Top;
+    Padding: (Full: 30);
+    
+    /* Title */
+    Label #Title {
+      Text: "⚔ SKYRUSH NETZWERK ⚔";
+      Style: (FontSize: 32, TextColor: #ffffff, Alignment: Center);
+      Anchor: (Height: 60);
+    }
+    
+    /* Subtitle */
+    Label #Subtitle {
+      Text: "Wähle dein Abenteuer";
+      Style: (FontSize: 18, TextColor: #a5b4fc, Alignment: Center);
+      Anchor: (Height: 40);
+    }
+    
+    /* Games Container */
+    Group #GameList {
+      LayoutMode: Left;
+      Alignment: Center;
+      Anchor: (Height: 300);
+      Padding: (Top: 30, Horizontal: 40);
+      
+      /* Skyrush Card */
+      Group #SkyrushCard {
+        Anchor: (Width: 260, Height: 260);
+        Padding: (Full: 15);
+        
+        Group {
+          Background: #312e81(0.9);
+          Anchor: (Full: 0);
+          LayoutMode: Top;
+          Padding: (Full: 20);
+          
+          Label {
+            Text: "🌩 SKYRUSH";
+            Style: (FontSize: 24, TextColor: #c7d2fe, Alignment: Center);
+            Anchor: (Height: 50);
+          }
+          
+          Label {
+            Text: "Sky Islands PvP";
+            Style: (FontSize: 14, TextColor: #818cf8, Alignment: Center);
+            Anchor: (Height: 30);
+          }
+          
+          TextButton #BtnSkyrush {
+            Text: "SPIELEN";
+            Style: $C.@DefaultButtonStyle;
+            Anchor: (Width: 180, Height: 50);
+            Alignment: Center;
+            Padding: (Top: 30);
+          }
+        }
+      }
+      
+      /* Bedwars Card */
+      Group #BedwarsCard {
+        Anchor: (Width: 260, Height: 260);
+        Padding: (Full: 15);
+        
+        Group {
+          Background: #374151(0.6);
+          Anchor: (Full: 0);
+          LayoutMode: Top;
+          Padding: (Full: 20);
+          
+          Label {
+            Text: "🛏 BEDWARS";
+            Style: (FontSize: 24, TextColor: #9ca3af, Alignment: Center);
+            Anchor: (Height: 50);
+          }
+          
+          Label {
+            Text: "Bald verfügbar";
+            Style: (FontSize: 14, TextColor: #6b7280, Alignment: Center);
+            Anchor: (Height: 30);
+          }
+          
+          TextButton #BtnBedwars {
+            Text: "BALD";
+            Style: $C.@DefaultButtonStyle;
+            Anchor: (Width: 180, Height: 50);
+            Alignment: Center;
+            Padding: (Top: 30);
+            Enabled: false;
+          }
+        }
+      }
+    }
+    
+    /* Footer */
+    Label #Footer {
+      Text: "Drücke ESC zum Schließen";
+      Style: (FontSize: 12, TextColor: #6b7280, Alignment: Center);
+      Anchor: (Height: 30);
+    }
+  }
+}

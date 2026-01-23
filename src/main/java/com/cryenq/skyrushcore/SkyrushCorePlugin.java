@@ -3,10 +3,17 @@ package com.cryenq.skyrushcore;
 import com.cryenq.skyrushcore.command.LobbyCommand;
 import com.cryenq.skyrushcore.command.SetLobbyCommand;
 import com.cryenq.skyrushcore.config.ConfigManager;
+import com.cryenq.skyrushcore.interaction.OpenMenuInteraction;
 import com.cryenq.skyrushcore.listener.PlayerJoinListener;
 import com.cryenq.skyrushcore.manager.InstanceManager;
+import com.cryenq.skyrushcore.manager.LobbyInventoryManager;
+import com.cryenq.skyrushcore.ui.MinigameSelectorPage;
 import com.hypixel.hytale.logger.HytaleLogger;
+import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
+import com.hypixel.hytale.server.core.event.events.player.PlayerReadyEvent;
+import com.hypixel.hytale.server.core.modules.interaction.interaction.config.Interaction;
+import com.hypixel.hytale.server.core.modules.interaction.interaction.config.server.OpenCustomUIInteraction;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 
@@ -17,12 +24,14 @@ import java.nio.file.Path;
  * <p>
  * ARCHITECTURE NOTES:
  * - Implements Singleton pattern for global access via get()
- * - Manages core services: InstanceManager, ConfigManager
- * - Provides lobby system and player management infrastructure
+ * - Manages core services: InstanceManager, ConfigManager,
+ * LobbyInventoryManager
+ * - Provides lobby system, minigame menu, and player management infrastructure
  * <p>
  * THREAD-SAFETY GUARANTEE:
  * All entity modifications and world access use proper Hytale patterns:
  * - PlayerConnectEvent for setting spawn world (before join)
+ * - PlayerReadyEvent for giving items (after fully loaded)
  * - Teleport component for cross-world transfers
  * - CommandBuffer for deferred writes in systems
  * 
@@ -39,6 +48,7 @@ public class SkyrushCorePlugin extends JavaPlugin {
     // Core managers
     private InstanceManager instanceManager;
     private ConfigManager configManager;
+    private LobbyInventoryManager lobbyInventoryManager;
 
     // Data folder for config storage
     private Path dataFolder;
@@ -83,16 +93,67 @@ public class SkyrushCorePlugin extends JavaPlugin {
         this.instanceManager = new InstanceManager(this, configManager);
         LOGGER.atInfo().log("[SkyrushCore] InstanceManager initialized");
 
+        // Initialize LobbyInventoryManager
+        this.lobbyInventoryManager = new LobbyInventoryManager();
+        LOGGER.atInfo().log("[SkyrushCore] LobbyInventoryManager initialized");
+
         // Register player join event listener (using EventRegistry, NOT RefSystem!)
         // PlayerConnectEvent fires BEFORE player spawns - we can set their spawn world
         PlayerJoinListener playerJoinListener = new PlayerJoinListener(this);
         this.getEventRegistry().register(PlayerConnectEvent.class, playerJoinListener::onPlayerConnect);
         LOGGER.atInfo().log("[SkyrushCore] PlayerJoinListener registered via EventRegistry");
 
+        // Register PlayerReadyEvent for giving lobby items AFTER player is fully loaded
+        this.getEventRegistry().registerGlobal(PlayerReadyEvent.class, this::onPlayerReady);
+        LOGGER.atInfo().log("[SkyrushCore] PlayerReadyEvent listener registered");
+
+        // Register custom interactions
+        registerInteractions();
+
         // Register commands
         registerCommands();
 
         LOGGER.atInfo().log("[SkyrushCore] Plugin setup complete! Ready to serve minigames.");
+    }
+
+    /**
+     * Called when a player is fully loaded and ready to interact.
+     * This is the safe time to modify their inventory.
+     */
+    private void onPlayerReady(PlayerReadyEvent event) {
+        Player player = event.getPlayer();
+        if (player == null)
+            return;
+
+        // Check if this is the lobby world
+        String worldName = player.getWorld().getName();
+        var lobbySpawn = instanceManager.getLobbySpawn();
+
+        if (lobbySpawn != null && lobbySpawn.getWorldName().equals(worldName)) {
+            // Player is in lobby world - prepare their inventory
+            lobbyInventoryManager.prepareLobbyInventory(player);
+            LOGGER.atInfo().log("[SkyrushCore] Prepared lobby inventory for %s", player.getPlayerRef().getUsername());
+        }
+    }
+
+    /**
+     * Registers custom interactions (item right-click handlers).
+     */
+    private void registerInteractions() {
+        // Register the OpenMenuInteraction codec
+        this.getCodecRegistry(Interaction.CODEC).register(
+                "skyrush:open_menu",
+                OpenMenuInteraction.class,
+                OpenMenuInteraction.CODEC);
+        LOGGER.atInfo().log("[SkyrushCore] Registered skyrush:open_menu interaction");
+
+        // Register the MinigameSelectorPage as a simple custom UI page supplier
+        OpenCustomUIInteraction.registerSimple(
+                this,
+                MinigameSelectorPage.class,
+                "skyrush:game_menu",
+                MinigameSelectorPage::new);
+        LOGGER.atInfo().log("[SkyrushCore] Registered skyrush:game_menu UI page");
     }
 
     /**
