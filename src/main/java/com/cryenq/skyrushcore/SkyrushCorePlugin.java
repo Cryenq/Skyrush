@@ -1,10 +1,12 @@
 package com.cryenq.skyrushcore;
 
 import com.cryenq.skyrushcore.command.LobbyCommand;
+import com.cryenq.skyrushcore.command.MenuCommand;
 import com.cryenq.skyrushcore.command.SetLobbyCommand;
 import com.cryenq.skyrushcore.command.Test1uicommand;
 import com.cryenq.skyrushcore.config.ConfigManager;
 import com.cryenq.skyrushcore.listener.PlayerJoinListener;
+
 import com.cryenq.skyrushcore.manager.InstanceManager;
 import com.cryenq.skyrushcore.manager.LobbyInventoryManager;
 import com.cryenq.skyrushcore.ui.MinigameSelectorPage;
@@ -106,7 +108,7 @@ public class SkyrushCorePlugin extends JavaPlugin {
         this.getEventRegistry().registerGlobal(PlayerReadyEvent.class, this::onPlayerReady);
         LOGGER.atInfo().log("[SkyrushCore] PlayerReadyEvent listener registered");
 
-        // Register custom interactions
+        // Register custom interactions (Legacy/Command support)
         registerInteractions();
 
         // Register commands
@@ -168,6 +170,10 @@ public class SkyrushCorePlugin extends JavaPlugin {
 
         this.getCommandRegistry().registerCommand(new Test1uicommand());
         LOGGER.atInfo().log("[SkyrushCore] Registered /example command for ui test!");
+
+        // /menu command - opens the game menu
+        this.getCommandRegistry().registerCommand(new MenuCommand());
+        LOGGER.atInfo().log("[SkyrushCore] Registered /menu command");
     }
 
     /**
