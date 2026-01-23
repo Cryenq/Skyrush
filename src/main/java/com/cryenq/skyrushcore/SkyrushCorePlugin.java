@@ -3,9 +3,10 @@ package com.cryenq.skyrushcore;
 import com.cryenq.skyrushcore.command.LobbyCommand;
 import com.cryenq.skyrushcore.command.SetLobbyCommand;
 import com.cryenq.skyrushcore.config.ConfigManager;
-import com.cryenq.skyrushcore.listener.PlayerConnectionListener;
+import com.cryenq.skyrushcore.listener.PlayerJoinListener;
 import com.cryenq.skyrushcore.manager.InstanceManager;
 import com.hypixel.hytale.logger.HytaleLogger;
+import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 
@@ -20,10 +21,10 @@ import java.nio.file.Path;
  * - Provides lobby system and player management infrastructure
  * <p>
  * THREAD-SAFETY GUARANTEE:
- * All entity modifications and world access are delegated through
- * world.execute()
- * to ensure proper thread synchronization as per Hytale's Thread-per-World
- * model.
+ * All entity modifications and world access use proper Hytale patterns:
+ * - PlayerConnectEvent for setting spawn world (before join)
+ * - Teleport component for cross-world transfers
+ * - CommandBuffer for deferred writes in systems
  * 
  * @author Cryenq
  */
@@ -82,10 +83,11 @@ public class SkyrushCorePlugin extends JavaPlugin {
         this.instanceManager = new InstanceManager(this, configManager);
         LOGGER.atInfo().log("[SkyrushCore] InstanceManager initialized");
 
-        // Register player connection listener
-        PlayerConnectionListener playerConnectionListener = new PlayerConnectionListener(this);
-        this.getEntityStoreRegistry().registerSystem(playerConnectionListener);
-        LOGGER.atInfo().log("[SkyrushCore] PlayerConnectionListener registered");
+        // Register player join event listener (using EventRegistry, NOT RefSystem!)
+        // PlayerConnectEvent fires BEFORE player spawns - we can set their spawn world
+        PlayerJoinListener playerJoinListener = new PlayerJoinListener(this);
+        this.getEventRegistry().register(PlayerConnectEvent.class, playerJoinListener::onPlayerConnect);
+        LOGGER.atInfo().log("[SkyrushCore] PlayerJoinListener registered via EventRegistry");
 
         // Register commands
         registerCommands();
