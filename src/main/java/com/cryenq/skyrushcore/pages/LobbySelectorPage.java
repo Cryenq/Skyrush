@@ -60,7 +60,7 @@ public class LobbySelectorPage extends InteractiveCustomUIPage<LobbySelectorPage
             @Nonnull Store<EntityStore> store
     ) {
         // Load the UI layout
-        cmd.append("Pages/SkyrushDashboardPage.ui");
+        cmd.append("Pages/LobbySelectorPage.ui");
 
         // Set dynamic values using cmd.set()
         // Pattern: cmd.set("#ElementId.Property", stringValue)

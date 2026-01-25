@@ -17,10 +17,7 @@
         "Texture": "Blocks/Miscellaneous/Portal_Shard_Texture.png",
         "Weight": 1
       }
-    ],
-    "Interactions": {
-      "Use": "OpenLobbySelectorPage"
-    }
+    ]
   },
   "PlayerAnimationsId": "Item",
   "Quality": "Uncommon",
@@ -36,5 +33,8 @@
       0.0,
       1.0
     ]
+  },
+  "Interactions": {
+    "Secondary": "OpenLobbySelectorPage"
   }
 }
