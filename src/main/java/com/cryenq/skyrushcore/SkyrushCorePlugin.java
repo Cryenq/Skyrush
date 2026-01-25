@@ -4,6 +4,7 @@ import com.cryenq.skyrushcore.command.LobbyCommand;
 import com.cryenq.skyrushcore.command.SetLobbyCommand;
 import com.cryenq.skyrushcore.command.SkyrushDashboardCommand;
 import com.cryenq.skyrushcore.config.ConfigManager;
+import com.cryenq.skyrushcore.interactions.OpenLobbySelectorPageInteraction;
 import com.cryenq.skyrushcore.listener.PlayerJoinListener;
 
 import com.cryenq.skyrushcore.manager.InstanceManager;
@@ -12,6 +13,7 @@ import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerReadyEvent;
+import com.hypixel.hytale.server.core.modules.interaction.interaction.config.Interaction;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 
@@ -119,12 +121,13 @@ public class SkyrushCorePlugin extends JavaPlugin {
      * This is the safe time to modify their inventory.
      */
     private void onPlayerReady(PlayerReadyEvent event) {
+        assert event != null;
         Player player = event.getPlayer();
-        if (player == null)
-            return;
-
         // Check if this is the lobby world
+        assert player.getWorld() != null;
         String worldName = player.getWorld().getName();
+
+
         var lobbySpawn = instanceManager.getLobbySpawn();
 
         if (lobbySpawn != null && lobbySpawn.getWorldName().equals(worldName)) {
@@ -138,7 +141,8 @@ public class SkyrushCorePlugin extends JavaPlugin {
      * Registers custom interactions (item right-click handlers).
      */
     private void registerInteractions() {
-
+        this.getCodecRegistry(Interaction.CODEC)
+            .register("OpenLobbySelectorPage", OpenLobbySelectorPageInteraction.class,OpenLobbySelectorPageInteraction.CODEC);
 
     }
 

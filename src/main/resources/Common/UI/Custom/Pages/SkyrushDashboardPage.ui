@@ -48,7 +48,7 @@ Group {
         Padding: (Full: 20);
 
         Label {
-            Text: "Server Dashboard";
+            Text: "Skyrush Dashboard";
             Anchor: (Height: 40);
             Style: (FontSize: 22, TextColor: #ffffff, RenderBold: true);
         }
