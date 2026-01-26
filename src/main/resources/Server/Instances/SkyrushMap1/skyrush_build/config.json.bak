@@ -1,0 +1,62 @@
+{
+  "Version": 4,
+  "UUID": {
+    "$binary": "5Acg+/7hQ+q0v3MyOD8USQ==",
+    "$type": "04"
+  },
+  "Seed": 1769419682835,
+  "SpawnProvider": {
+    "Id": "Global",
+    "SpawnPoint": {
+      "X": 41.5,
+      "Y": 20.0,
+      "Z": 63.5,
+      "Pitch": 1.353610873222351,
+      "Yaw": 4.712653160095215,
+      "Roll": 0.0
+    }
+  },
+  "WorldGen": {
+    "Type": "Void"
+  },
+  "WorldMap": {
+    "Type": "WorldGen"
+  },
+  "ChunkStorage": {
+    "Type": "Hytale"
+  },
+  "ChunkConfig": {},
+  "IsTicking": true,
+  "IsBlockTicking": true,
+  "IsPvpEnabled": false,
+  "IsFallDamageEnabled": true,
+  "IsGameTimePaused": true,
+  "GameTime": "0001-02-26T12:00:00Z",
+  "ForcedWeather": "Zone1_Sunny",
+  "ClientEffects": {
+    "SunHeightPercent": 100.0,
+    "SunAngleDegrees": 0.0,
+    "BloomIntensity": 0.30000001192092896,
+    "BloomPower": 8.0,
+    "SunIntensity": 0.25,
+    "SunshaftIntensity": 0.30000001192092896,
+    "SunshaftScaleFactor": 4.0
+  },
+  "RequiredPlugins": {},
+  "IsSpawningNPC": false,
+  "IsSpawnMarkersEnabled": false,
+  "IsAllNPCFrozen": true,
+  "GameplayConfig": "Default",
+  "IsCompassUpdating": false,
+  "IsSavingPlayers": true,
+  "IsSavingChunks": true,
+  "SaveNewChunks": true,
+  "IsUnloadingChunks": false,
+  "IsObjectiveMarkersEnabled": true,
+  "DeleteOnUniverseStart": false,
+  "DeleteOnRemove": false,
+  "ResourceStorage": {
+    "Type": "Hytale"
+  },
+  "Plugin": {}
+}
