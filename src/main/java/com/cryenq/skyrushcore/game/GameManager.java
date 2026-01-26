@@ -52,9 +52,24 @@ public class GameManager {
      * Called by GameLoopSystem every tick.
      * Distributes tick to all active arenas.
      */
-    public void tickAllArenas(@Nonnull Store<EntityStore> store) {
+    /**
+     * Called by GameLoopSystem every tick.
+     * Distributes tick to all active arenas.
+     * Ensures ticking happens on the correct world thread!
+     */
+    public void tickAllArenas(@Nonnull Store<EntityStore> rootStore) {
         for (GameArena arena : activeArenas) {
-            arena.tick(store);
+            World instanceWorld = arena.getInstanceWorld();
+            if (instanceWorld != null) {
+                // Execute on instance thread with instance store
+                instanceWorld.execute(() -> {
+                    arena.tick(instanceWorld.getEntityStore().getStore());
+                });
+            } else {
+                // Ticking in "virtual" state (waiting in lobby)
+                // Use the root store (Hub)
+                arena.tick(rootStore);
+            }
         }
     }
 
