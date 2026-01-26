@@ -23,15 +23,15 @@ public class LobbyInventoryManager {
     private static final HytaleLogger LOGGER = HytaleLogger.forEnclosingClass();
 
     /** Item ID for the menu opener item */
-    public static final String VOIDHEART_ITEM_ID = "Ingredient_Voidheart";
+    public static final String LOBBY_SELECTOR_ITEM_ID = "Lobby_Selector_Item";
 
     /** Hotbar slot for the menu item */
-    public static final short MENU_ITEM_SLOT = 4; // Middle slot (0-8)
+    public static final short MENU_ITEM_SLOT = 8; // Last slot (0-8)
 
     /**
      * Prepares a player's inventory for the lobby.
      * - Clears existing items (survival mode only)
-     * - Gives the Voidheart menu item
+     * - Gives the Lobby_Selector_Item menu item
      * 
      * @param player The player component
      */
@@ -53,7 +53,7 @@ public class LobbyInventoryManager {
         inventory.clear();
         LOGGER.atInfo().log("[LobbyInventoryManager] Cleared inventory");
 
-        // Give the Voidheart menu item
+        // Give the Lobby_Selector_Item menu item
         giveLobbyItems(inventory);
     }
 
@@ -64,15 +64,15 @@ public class LobbyInventoryManager {
      */
     private void giveLobbyItems(Inventory inventory) {
         try {
-            // Create Voidheart item (1 quantity)
-            ItemStack voidheart = new ItemStack(VOIDHEART_ITEM_ID, 1);
+            // Create Lobby_Selector_Item (1 quantity)
+            ItemStack selectorItem = new ItemStack(LOBBY_SELECTOR_ITEM_ID, 1);
 
-            // Place in middle hotbar slot
-            inventory.getHotbar().setItemStackForSlot(MENU_ITEM_SLOT, voidheart);
+            // Place in last hotbar slot
+            inventory.getHotbar().setItemStackForSlot(MENU_ITEM_SLOT, selectorItem);
 
-            LOGGER.atInfo().log("[LobbyInventoryManager] Gave Voidheart item to slot %d", MENU_ITEM_SLOT);
+            LOGGER.atInfo().log("[LobbyInventoryManager] Gave Lobby_Selector_Item item to slot %d", MENU_ITEM_SLOT);
         } catch (Exception e) {
-            LOGGER.atSevere().withCause(e).log("[LobbyInventoryManager] Failed to give Voidheart item");
+            LOGGER.atSevere().withCause(e).log("[LobbyInventoryManager] Failed to give Lobby_Selector_Item item");
         }
     }
 }
