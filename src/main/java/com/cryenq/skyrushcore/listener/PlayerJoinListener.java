@@ -7,6 +7,7 @@ import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.math.vector.Vector3d;
 import com.hypixel.hytale.math.vector.Vector3f;
 import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
+import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
@@ -88,6 +89,12 @@ public class PlayerJoinListener {
         // Optionally set rotation (facing direction) - default to 0
         Vector3f rotation = new Vector3f(0.0f, 0.0f, 0.0f);
         transformComponent.setRotation(rotation);
+
+        // CRITICAL FIX: Ensure HeadRotation component exists to prevent NPE in
+        // TargetUtil.getLook
+        // This stops the "Hub world removed exceptionally" crash.
+        HeadRotation headRotation = holder.ensureAndGetComponent(HeadRotation.getComponentType());
+        headRotation.teleportRotation(rotation);
 
         LOGGER.atInfo().log("[PlayerJoinListener] Player %s will spawn in lobby '%s' at (%.2f, %.2f, %.2f)",
                 event.getPlayerRef().getUsername(),
