@@ -621,14 +621,18 @@ public class GameArena {
         // The crash comes from Store.getComponent calling Ref.validate.
 
         Vector3f rotation = new Vector3f(0f, yaw, 0f);
-
         Teleport teleport = Teleport.createForPlayer(instanceWorld, position, rotation);
-        store.addComponent(playerEntity, Teleport.getComponentType(), teleport);
 
-        // Explicitly set HeadRotation too
-        HeadRotation headRotation = store.getComponent(playerEntity, HeadRotation.getComponentType());
-        if (headRotation != null) {
-            headRotation.teleportRotation(rotation);
+        try {
+            store.addComponent(playerEntity, Teleport.getComponentType(), teleport);
+
+            // Explicitly set HeadRotation too
+            HeadRotation headRotation = store.getComponent(playerEntity, HeadRotation.getComponentType());
+            if (headRotation != null) {
+                headRotation.teleportRotation(rotation);
+            }
+        } catch (Exception e) {
+            LOGGER.atSevere().withCause(e).log("Failed to teleport player %s", playerRef.getUsername());
         }
     }
 
