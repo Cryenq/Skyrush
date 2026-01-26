@@ -271,6 +271,18 @@ public class GameManager {
         }
     }
 
+    /**
+     * Handles player death event IMMEDIATELY using CommandBuffer.
+     * Use this for instant respawn logic.
+     */
+    public void handlePlayerDeath(@Nonnull Ref<EntityStore> playerEntityRef, @Nonnull Store<EntityStore> store,
+            @Nonnull com.hypixel.hytale.component.CommandBuffer<EntityStore> commandBuffer) {
+        GameArena arena = findArenaForEntity(playerEntityRef);
+        if (arena != null) {
+            arena.onPlayerDeath(playerEntityRef, store, commandBuffer);
+        }
+    }
+
     public int getActiveArenaCount() {
         return activeArenas.size();
     }

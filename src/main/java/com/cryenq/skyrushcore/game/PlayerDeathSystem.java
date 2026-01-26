@@ -34,8 +34,8 @@ public class PlayerDeathSystem extends RefChangeSystem<EntityStore, DeathCompone
     @Override
     public void onComponentAdded(@Nonnull Ref<EntityStore> ref, @Nonnull DeathComponent component,
             @Nonnull Store<EntityStore> store, @Nonnull CommandBuffer<EntityStore> commandBuffer) {
-        // Notify GameManager to handle player death
-        GameManager.get().handlePlayerDeath(ref, store);
+        // Notify GameManager to handle player death IMMEDIATELY
+        GameManager.get().handlePlayerDeath(ref, store, commandBuffer);
     }
 
     @Override

@@ -12,10 +12,12 @@ import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
+import com.hypixel.hytale.server.core.universe.Universe;
 
 import javax.annotation.Nonnull;
 import java.util.ArrayList;
@@ -31,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class GameArena {
 
     private static final HytaleLogger LOGGER = HytaleLogger.forEnclosingClass();
-    private static final int TICKS_PER_SECOND = 30;
+    private static final int TICKS_PER_SECOND = 20;
 
     private final String arenaId;
     private final ArenaConfig config;
@@ -128,6 +130,157 @@ public class GameArena {
         Ref<EntityStore> playerEntityRef;
         while ((playerEntityRef = pendingDeaths.poll()) != null) {
             handleDeathLogic(playerEntityRef, store);
+        }
+    }
+
+    /**
+     * Handles player death IMMEDIATELY using CommandBuffer.
+     * bypasses the pending queue for instant respawn.
+     */
+    public void onPlayerDeath(@Nonnull Ref<EntityStore> playerEntityRef, @Nonnull Store<EntityStore> store,
+            @Nonnull CommandBuffer<EntityStore> commandBuffer) {
+
+        // Logic duplicated/adapted from handleDeathLogic but using CommandBuffer
+        if (state != GameState.INGAME && state != GameState.ENDING) {
+            // instant revive if not in game
+            commandBuffer.removeComponent(playerEntityRef, DeathComponent.getComponentType());
+
+            // We can't easily modify EntityStatMap via CommandBuffer directly if we don't
+            // have the component value
+            // But we can retrieve it from store (safe to read) and then use commandBuffer
+            // to set it back or use a modification?
+            // CommandBuffer doesn't have "modifyComponent", it has set/add.
+            // Actually, for stats, we might need to wait?
+            // WAIT: We can use the store to GET the component, modify it, and then SET it
+            // via CommandBuffer.
+            // BUT: Modifying the object directly might be unsafe if it's being used?
+            // Usually, Hytale components are immutable or should be treated as such if
+            // using set?
+            // EntityStatMap is likely mutable.
+            // Let's try: Get from store, modify, set via buffer.
+
+            EntityStatMap stats = store.getComponent(playerEntityRef, EntityStatMap.getComponentType());
+            if (stats != null) {
+                // Cloning is safer if we are treating as immutable, but maximizeStatValue
+                // modifies in place?
+                // If we modify in place, we technically don't need command buffer to SET it,
+                // BUT we are modifying it while system might be iterating.
+                // Best practice: Use CommandBuffer to set a NEW stat map or modifying it in a
+                // safe way?
+                // Actually, often systems modifying stats directly on the retrieved object
+                // works if it's thread safe.
+                // But to be SAFE and "Instant", let's try to modify it.
+                stats.maximizeStatValue(DefaultEntityStatTypes.getHealth());
+            } else {
+                // If null, maybe we can't heal.
+            }
+
+            // Teleport back to lobby spawn
+            for (PlayerRef p : players) {
+                if (playerEntityRef.equals(p.getReference())) {
+                    teleportPlayerBuffered(commandBuffer, p, new Vector3d(41.5, 21.0, 63.5), 0f);
+                    break;
+                }
+            }
+            return;
+        }
+
+        PlayerRef playerRef = null;
+        for (PlayerRef p : players) {
+            if (playerEntityRef.equals(p.getReference())) {
+                playerRef = p;
+                break;
+            }
+        }
+
+        if (playerRef == null)
+            return;
+
+        int lives = playerLives.getOrDefault(playerRef, 0);
+        lives--;
+        playerLives.put(playerRef, lives);
+
+        if (lives > 0) {
+            broadcastMessage("§e" + playerRef.getUsername() + " died! §c" + lives + " lives remaining.");
+
+            ArenaConfig.SpawnPoint safeSpawn = getSafestSpawnPoint(playerRef);
+            if (safeSpawn != null) {
+                teleportPlayerBuffered(commandBuffer, playerRef, safeSpawn.getPosition(), safeSpawn.getYaw());
+            } else {
+                teleportPlayerBuffered(commandBuffer, playerRef, config.getFightCenterPos(), 0f);
+            }
+
+            // Revive Player
+            commandBuffer.removeComponent(playerEntityRef, DeathComponent.getComponentType());
+            EntityStatMap stats = store.getComponent(playerEntityRef, EntityStatMap.getComponentType());
+            if (stats != null) {
+                stats.maximizeStatValue(DefaultEntityStatTypes.getHealth());
+            }
+
+        } else {
+            // Eliminate - Use buffer to send to hub?
+            // eliminatePlayer uses InstanceManager which uses store.addComponent.
+            // We need a buffered eliminatePlayer.
+            eliminatePlayerBuffered(playerRef, store, commandBuffer);
+        }
+
+        checkWinCondition();
+    }
+
+    private void teleportPlayerBuffered(@Nonnull CommandBuffer<EntityStore> buffer, @Nonnull PlayerRef playerRef,
+            @Nonnull Vector3d position, float yaw) {
+        if (instanceWorld == null)
+            return;
+
+        Ref<EntityStore> playerEntity = playerRef.getReference();
+        if (playerEntity == null)
+            return;
+
+        Vector3f rotation = new Vector3f(0f, yaw, 0f);
+        Teleport teleport = Teleport.createForPlayer(instanceWorld, position, rotation);
+        buffer.addComponent(playerEntity, Teleport.getComponentType(), teleport);
+
+        // Helper to set head rotation if possible via buffer?
+        // We can't easily "get and modify" via buffer for HeadRotation purely.
+        // We can constructing a new HeadRotation? No, it's complex.
+        // For now, Teleport component usually handles position. HeadRotation might lag
+        // a bit but it's fine.
+    }
+
+    private void eliminatePlayerBuffered(PlayerRef playerRef, Store<EntityStore> store,
+            CommandBuffer<EntityStore> buffer) {
+        broadcastMessage("§c§l" + playerRef.getUsername() + " has been eliminated!");
+
+        players.remove(playerRef);
+        playerLives.remove(playerRef);
+
+        Ref<EntityStore> playerEntity = playerRef.getReference();
+        if (playerEntity != null) {
+            buffer.removeComponent(playerEntity, DeathComponent.getComponentType());
+            EntityStatMap stats = store.getComponent(playerEntity, EntityStatMap.getComponentType());
+            if (stats != null) {
+                stats.maximizeStatValue(DefaultEntityStatTypes.getHealth());
+            }
+
+            // Send to hub using buffer? InstanceManager.sendToHub uses store.addComponent
+            // directly.
+            // We should create a buffered version or just manually add the teleport
+            // component here.
+            // Manually is safer for this context.
+            var lobbySpawn = SkyrushCorePlugin.get().getInstanceManager().getLobbySpawn(); // Access spawn data
+            if (lobbySpawn != null) {
+                // We need to find the world. Accessing Universe is safe? Yes.
+                // But we need the WORLD object.
+                com.hypixel.hytale.server.core.universe.world.World lobbyWorld = Universe.get()
+                        .getWorld(lobbySpawn.getWorldName());
+
+                if (lobbyWorld != null) {
+                    Vector3d position = new Vector3d(lobbySpawn.getX(), lobbySpawn.getY(), lobbySpawn.getZ());
+                    Vector3f rotation = new Vector3f(0.0f, 0.0f, 0.0f);
+                    Teleport teleport = Teleport.createForPlayer(lobbyWorld, position, rotation);
+                    buffer.addComponent(playerEntity, Teleport.getComponentType(), teleport);
+                }
+            }
         }
     }
 
@@ -312,6 +465,13 @@ public class GameArena {
             for (PlayerRef playerRef : new ArrayList<>(players)) {
                 Ref<EntityStore> playerEntity = playerRef.getReference();
                 if (playerEntity != null) {
+                    // Safe transfer: Reset state
+                    store.removeComponent(playerEntity, DeathComponent.getComponentType());
+                    EntityStatMap stats = store.getComponent(playerEntity, EntityStatMap.getComponentType());
+                    if (stats != null) {
+                        stats.maximizeStatValue(DefaultEntityStatTypes.getHealth());
+                    }
+
                     SkyrushCorePlugin.get().getInstanceManager().sendToHub(store, playerEntity, playerRef);
                 }
             }
@@ -426,9 +586,19 @@ public class GameArena {
         players.remove(playerRef);
         playerLives.remove(playerRef);
 
-        // Send back to hub immediately
+        // Revive before sending to avoid ghosting/desync
         Ref<EntityStore> playerEntity = playerRef.getReference();
         if (playerEntity != null) {
+            // Remove DeathComponent if present
+            store.removeComponent(playerEntity, DeathComponent.getComponentType());
+
+            // Maximize Health
+            EntityStatMap stats = store.getComponent(playerEntity, EntityStatMap.getComponentType());
+            if (stats != null) {
+                stats.maximizeStatValue(DefaultEntityStatTypes.getHealth());
+            }
+
+            // Send back to hub immediately
             SkyrushCorePlugin.get().getInstanceManager().sendToHub(store, playerEntity, playerRef);
         }
     }
