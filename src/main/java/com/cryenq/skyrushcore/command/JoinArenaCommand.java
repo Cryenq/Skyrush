@@ -33,7 +33,7 @@ public class JoinArenaCommand extends AbstractPlayerCommand {
             @Nonnull PlayerRef playerRef,
             @Nonnull World world) {
 
-        boolean success = GameManager.get().joinQueue(playerRef, world);
+        boolean success = GameManager.get().joinQueue(playerRef, ref, store, world);
 
         if (success) {
             ctx.sendMessage(Message.raw("§aJoining arena... Please wait."));

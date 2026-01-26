@@ -16,6 +16,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -57,11 +58,14 @@ public class GameManager {
     /**
      * Join queue - finds existing arena or creates new one.
      * 
-     * @param playerRef    The player to add
-     * @param currentWorld The player's current world (for return point)
+     * @param playerRef       The player to add
+     * @param playerEntityRef The player's entity reference
+     * @param store           The entity store
+     * @param currentWorld    The player's current world (for return point)
      * @return true if successfully queued
      */
-    public boolean joinQueue(@Nonnull PlayerRef playerRef, @Nonnull World currentWorld) {
+    public boolean joinQueue(@Nonnull PlayerRef playerRef, @Nonnull Ref<EntityStore> playerEntityRef,
+            @Nonnull Store<EntityStore> store, @Nonnull World currentWorld) {
         // Check if player is already in an arena
         GameArena existingArena = findArenaForPlayer(playerRef);
         if (existingArena != null) {
@@ -74,13 +78,17 @@ public class GameManager {
         GameArena arena = findWaitingArena();
 
         if (arena == null) {
-            // Create new arena
-            arena = createArena(defaultConfig, currentWorld, playerRef);
+            // Create new arena - player will be teleported via InstancesPlugin
+            arena = createArena(defaultConfig, currentWorld, playerRef, playerEntityRef, store);
             if (arena == null) {
                 LOGGER.atWarning().log("[GameManager] Failed to create arena for player %s",
                         playerRef.getUsername());
                 return false;
             }
+        } else {
+            // TODO: Teleport to existing arena's wait lobby
+            LOGGER.atInfo().log("[GameManager] Player %s joining existing arena %s",
+                    playerRef.getUsername(), arena.getArenaId());
         }
 
         return arena.addPlayer(playerRef);
@@ -91,54 +99,37 @@ public class GameManager {
      */
     @Nullable
     public GameArena createArena(@Nonnull ArenaConfig config, @Nonnull World currentWorld,
-            @Nonnull PlayerRef firstPlayer) {
+            @Nonnull PlayerRef firstPlayer, @Nonnull Ref<EntityStore> playerEntityRef,
+            @Nonnull Store<EntityStore> store) {
         GameArena arena = new GameArena(config);
         activeArenas.add(arena);
 
-        // Get return point (current player position)
-        Transform returnPoint = new Transform(
-                new Vector3d(0, 100, 0), // Default return point
-                new Vector3f(0, 0, 0));
+        // Get return point (player's current position in hub)
+        Transform returnPoint = firstPlayer.getTransform().clone();
 
-        // Spawn instance asynchronously
-        InstancesPlugin.get()
-                .spawnInstance(config.getTemplateName(), currentWorld, returnPoint)
-                .thenAccept(world -> {
-                    if (world != null) {
-                        arena.setInstanceWorld(world);
-                        LOGGER.atInfo().log("[GameManager] Instance spawned for arena %s", arena.getArenaId());
+        // Spawn instance asynchronously and teleport player
+        CompletableFuture<World> instanceFuture = InstancesPlugin.get()
+                .spawnInstance(config.getTemplateName(), currentWorld, returnPoint);
 
-                        // Teleport first player to wait lobby
-                        teleportToWaitLobby(firstPlayer, world, config);
-                    } else {
-                        LOGGER.atSevere().log("[GameManager] Failed to spawn instance for arena %s",
-                                arena.getArenaId());
-                        activeArenas.remove(arena);
-                    }
-                })
-                .exceptionally(ex -> {
-                    LOGGER.atSevere().withCause(ex).log("[GameManager] Exception spawning instance");
-                    activeArenas.remove(arena);
-                    return null;
-                });
+        // Use the proper API to teleport player to the loading instance
+        InstancesPlugin.teleportPlayerToLoadingInstance(playerEntityRef, store, instanceFuture, null);
+
+        instanceFuture.thenAccept(world -> {
+            if (world != null) {
+                arena.setInstanceWorld(world);
+                LOGGER.atInfo().log("[GameManager] Instance spawned for arena %s", arena.getArenaId());
+            } else {
+                LOGGER.atSevere().log("[GameManager] Failed to spawn instance for arena %s",
+                        arena.getArenaId());
+                activeArenas.remove(arena);
+            }
+        }).exceptionally(ex -> {
+            LOGGER.atSevere().withCause(ex).log("[GameManager] Exception spawning instance");
+            activeArenas.remove(arena);
+            return null;
+        });
 
         return arena;
-    }
-
-    private void teleportToWaitLobby(@Nonnull PlayerRef playerRef, @Nonnull World world, @Nonnull ArenaConfig config) {
-        Vector3d lobbyPos = config.getWaitLobbyPos();
-
-        // Use world.execute for thread-safe world access
-        world.execute(() -> {
-            Ref<EntityStore> entityRef = playerRef.getReference();
-            if (entityRef != null) {
-                var teleport = com.hypixel.hytale.server.core.modules.entity.teleport.Teleport
-                        .createForPlayer(world, lobbyPos, new Vector3f(0, 0, 0));
-                world.getEntityStore().getStore().addComponent(entityRef,
-                        com.hypixel.hytale.server.core.modules.entity.teleport.Teleport.getComponentType(),
-                        teleport);
-            }
-        });
     }
 
     /**
