@@ -485,9 +485,29 @@ public class GameArena {
             players.clear();
         }
 
-        // At 4 seconds: Remove instance (giving time for teleports)
-        if (endingTicks == 4 * TICKS_PER_SECOND) {
-            cleanup();
+        // Wait for world to be empty before cleanup (prevents
+        // IndexOutOfBoundsException)
+        if (endingTicks >= 4 * TICKS_PER_SECOND) {
+            // Check if world is actually empty
+            boolean isWorldEmpty = true;
+            if (instanceWorld != null) {
+                // Check physical entity count in store
+                // This ensures we don't delete world if players are still logically present in
+                // ECS
+                int playerCount = instanceWorld.getEntityStore().getStore()
+                        .getEntityCountFor(com.hypixel.hytale.server.core.entity.entities.Player.getComponentType());
+                if (playerCount > 0) {
+                    isWorldEmpty = false;
+                }
+            }
+
+            // Clean up if empty OR forced timeout (e.g. 10 seconds)
+            if (isWorldEmpty || endingTicks >= 10 * TICKS_PER_SECOND) {
+                if (!isWorldEmpty) {
+                    LOGGER.atWarning().log("Force cleaning up arena %s despite players remaining!", arenaId);
+                }
+                cleanup();
+            }
         }
     }
 
