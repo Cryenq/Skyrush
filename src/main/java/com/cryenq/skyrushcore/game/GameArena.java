@@ -13,6 +13,7 @@ import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
@@ -36,6 +37,7 @@ public class GameArena {
     private final ArenaConfig config;
     private final List<PlayerRef> players;
     private final java.util.Map<PlayerRef, Integer> playerLives; // Track lives
+    private final java.util.Map<PlayerRef, Integer> playerSpawnIndices; // Track spawn slots
     private final Random random;
 
     private GameState state;
@@ -49,6 +51,7 @@ public class GameArena {
         this.config = config;
         this.players = new ArrayList<>();
         this.playerLives = new java.util.concurrent.ConcurrentHashMap<>();
+        this.playerSpawnIndices = new java.util.concurrent.ConcurrentHashMap<>();
         this.random = new Random();
         this.state = GameState.WAITING;
         this.countdownTicks = 0;
@@ -88,7 +91,7 @@ public class GameArena {
             Ref<EntityStore> playerEntity = playerRef.getReference();
             if (playerEntity != null) {
                 // Fixed "Lobby" spawn in the arena instance
-                teleportPlayer(store, playerRef, new Vector3d(41.5, 21.0, 63.5));
+                teleportPlayer(store, playerRef, new Vector3d(41.5, 21.0, 63.5), 0f);
             }
         }
 
@@ -140,7 +143,7 @@ public class GameArena {
             // Teleport back to lobby spawn
             for (PlayerRef p : players) {
                 if (p.getReference().equals(playerEntityRef)) {
-                    teleportPlayer(store, p, new Vector3d(41.5, 21.0, 63.5));
+                    teleportPlayer(store, p, new Vector3d(41.5, 21.0, 63.5), 0f);
                     break;
                 }
             }
@@ -165,9 +168,13 @@ public class GameArena {
         if (lives > 0) {
             broadcastMessage("§e" + playerRef.getUsername() + " died! §c" + lives + " lives remaining.");
 
-            // Smart Respawn Logic
-            Vector3d safeSpawn = getSafestSpawnPoint(playerRef);
-            teleportPlayer(store, playerRef, safeSpawn);
+            // Smart Respawn Logic: Furthest from other players (using fixed config points)
+            ArenaConfig.SpawnPoint safeSpawn = getSafestSpawnPoint(playerRef);
+            if (safeSpawn != null) {
+                teleportPlayer(store, playerRef, safeSpawn.getPosition(), safeSpawn.getYaw());
+            } else {
+                teleportPlayer(store, playerRef, config.getFightCenterPos(), 0f);
+            }
 
             // Revive Player
             store.removeComponent(playerEntityRef, DeathComponent.getComponentType());
@@ -184,21 +191,16 @@ public class GameArena {
         checkWinCondition();
     }
 
-    private Vector3d getSafestSpawnPoint(@Nonnull PlayerRef dyingPlayer) {
-        Vector3d center = config.getFightCenterPos();
-        double offset = 18.0;
-        Vector3d[] spawnPoints = new Vector3d[] {
-                center.clone().add(offset, 0, offset),
-                center.clone().add(-offset, 0, offset),
-                center.clone().add(-offset, 0, -offset),
-                center.clone().add(offset, 0, -offset)
-        };
+    private ArenaConfig.SpawnPoint getSafestSpawnPoint(@Nonnull PlayerRef dyingPlayer) {
+        List<ArenaConfig.SpawnPoint> spawnPoints = config.getSpawnPoints();
+        if (spawnPoints == null || spawnPoints.isEmpty())
+            return null;
 
-        Vector3d bestPoint = spawnPoints[0];
+        ArenaConfig.SpawnPoint bestPoint = spawnPoints.get(0);
         double maxMinDist = -1.0;
         boolean solo = true;
 
-        for (Vector3d spawn : spawnPoints) {
+        for (ArenaConfig.SpawnPoint spawn : spawnPoints) {
             double currentMinDist = Double.MAX_VALUE;
 
             for (PlayerRef p : players) {
@@ -206,14 +208,14 @@ public class GameArena {
                     continue;
                 solo = false;
 
-                double dist = spawn.distanceTo(p.getTransform().getPosition());
+                double dist = spawn.getPosition().distanceTo(p.getTransform().getPosition());
                 if (dist < currentMinDist) {
                     currentMinDist = dist;
                 }
             }
 
             if (solo) {
-                return spawnPoints[random.nextInt(spawnPoints.length)];
+                return spawnPoints.get(random.nextInt(spawnPoints.size()));
             }
 
             if (currentMinDist > maxMinDist) {
@@ -415,36 +417,29 @@ public class GameArena {
     }
 
     private void teleportPlayersToSpawns(@Nonnull Store<EntityStore> store) {
-        Vector3d center = config.getFightCenterPos(); // e.g. 0, 0, 0
-        // Use 4 fixed spawn points at +/- 18 units as requested
-        // (18, 18), (-18, 18), (-18, -18), (18, -18) ? Or just cardinal directions?
-        // User said: "four distinct spawn points on the platform (+/- 18 units from the
-        // center)"
-        // Let's assume corners: (+18, +18), (-18, +18), (-18, -18), (+18, -18).
-        // Center Y assumed from config.
-
-        double offset = 18.0;
-        Vector3d[] spawnPoints = new Vector3d[] {
-                center.clone().add(offset, 0, offset),
-                center.clone().add(-offset, 0, offset),
-                center.clone().add(-offset, 0, -offset),
-                center.clone().add(offset, 0, -offset)
-        };
+        List<ArenaConfig.SpawnPoint> spawnPoints = config.getSpawnPoints();
+        if (spawnPoints == null || spawnPoints.isEmpty()) {
+            LOGGER.atWarning().log("No spawn points configured for arena %s", arenaId);
+            return;
+        }
 
         int playerCount = players.size();
         for (int i = 0; i < playerCount; i++) {
             PlayerRef playerRef = players.get(i);
 
-            // Cycle through the 4 spawn points
-            Vector3d spawnPos = spawnPoints[i % spawnPoints.length];
+            // Assign spawn index (round robin)
+            int spawnIndex = i % spawnPoints.size();
+            playerSpawnIndices.put(playerRef, spawnIndex);
+
+            ArenaConfig.SpawnPoint spawn = spawnPoints.get(spawnIndex);
 
             // Teleport player
-            teleportPlayer(store, playerRef, spawnPos);
+            teleportPlayer(store, playerRef, spawn.getPosition(), spawn.getYaw());
         }
     }
 
     private void teleportPlayer(@Nonnull Store<EntityStore> store, @Nonnull PlayerRef playerRef,
-            @Nonnull Vector3d position) {
+            @Nonnull Vector3d position, float yaw) {
         if (instanceWorld == null)
             return;
 
@@ -452,9 +447,16 @@ public class GameArena {
         if (playerEntity == null)
             return;
 
-        Vector3f rotation = new Vector3f(0, 0, 0);
+        Vector3f rotation = new Vector3f(0f, yaw, 0f);
+
         Teleport teleport = Teleport.createForPlayer(instanceWorld, position, rotation);
         store.addComponent(playerEntity, Teleport.getComponentType(), teleport);
+
+        // Explicitly set HeadRotation too
+        HeadRotation headRotation = store.getComponent(playerEntity, HeadRotation.getComponentType());
+        if (headRotation != null) {
+            headRotation.teleportRotation(rotation);
+        }
     }
 
     private void cleanup(@Nonnull Store<EntityStore> store) {
