@@ -469,11 +469,19 @@ public class GameArena {
                     if (playerEntity != null) {
                         // Safe transfer: Reset state
                         // CommandBuffer restricted, using direct removal + try-catch
-                        store.removeComponent(playerEntity, DeathComponent.getComponentType());
+                        try {
+                            store.removeComponent(playerEntity, DeathComponent.getComponentType());
+                        } catch (Exception e) {
+                            // Ignored - component might not exist or archetype mismatch
+                        }
 
-                        EntityStatMap stats = store.getComponent(playerEntity, EntityStatMap.getComponentType());
-                        if (stats != null) {
-                            stats.maximizeStatValue(DefaultEntityStatTypes.getHealth());
+                        try {
+                            EntityStatMap stats = store.getComponent(playerEntity, EntityStatMap.getComponentType());
+                            if (stats != null) {
+                                stats.maximizeStatValue(DefaultEntityStatTypes.getHealth());
+                            }
+                        } catch (Exception e) {
+                            LOGGER.atWarning().log("Failed to reset stats for %s", playerRef.getUsername());
                         }
 
                         SkyrushCorePlugin.get().getInstanceManager().sendToHub(store, playerEntity, playerRef);
