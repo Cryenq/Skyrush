@@ -88,7 +88,7 @@ public class GameArena {
             Ref<EntityStore> playerEntity = playerRef.getReference();
             if (playerEntity != null) {
                 // Fixed "Lobby" spawn in the arena instance
-                teleportPlayer(store, playerRef, new Vector3d(0.5, 65, 0.5));
+                teleportPlayer(store, playerRef, new Vector3d(41.5, 21.0, 63.5));
             }
         }
 
@@ -112,9 +112,40 @@ public class GameArena {
     /**
      * Handles player death.
      */
+    private final java.util.Queue<Ref<EntityStore>> pendingDeaths = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /**
+     * Handles player death by queuing it for processing in the next tick.
+     * This avoids "Store is currently processing" exceptions.
+     */
     public void onPlayerDeath(@Nonnull Ref<EntityStore> playerEntityRef, @Nonnull Store<EntityStore> store) {
-        if (state != GameState.INGAME)
+        pendingDeaths.add(playerEntityRef);
+    }
+
+    private void processPendingDeaths(@Nonnull Store<EntityStore> store) {
+        Ref<EntityStore> playerEntityRef;
+        while ((playerEntityRef = pendingDeaths.poll()) != null) {
+            handleDeathLogic(playerEntityRef, store);
+        }
+    }
+
+    private void handleDeathLogic(@Nonnull Ref<EntityStore> playerEntityRef, @Nonnull Store<EntityStore> store) {
+        if (state != GameState.INGAME && state != GameState.ENDING) {
+            // instant revive if not in game (e.g. falling in lobby)
+            store.removeComponent(playerEntityRef, DeathComponent.getComponentType());
+            EntityStatMap stats = store.getComponent(playerEntityRef, EntityStatMap.getComponentType());
+            if (stats != null) {
+                stats.maximizeStatValue(DefaultEntityStatTypes.getHealth());
+            }
+            // Teleport back to lobby spawn
+            for (PlayerRef p : players) {
+                if (p.getReference().equals(playerEntityRef)) {
+                    teleportPlayer(store, p, new Vector3d(41.5, 21.0, 63.5));
+                    break;
+                }
+            }
             return;
+        }
 
         PlayerRef playerRef = null;
         for (PlayerRef p : players) {
@@ -256,6 +287,8 @@ public class GameArena {
     // === State Machine Tick ===
 
     public void tick(@Nonnull Store<EntityStore> store) {
+        processPendingDeaths(store);
+
         switch (state) {
             case WAITING -> tickWaiting();
             case STARTING -> tickStarting(store);

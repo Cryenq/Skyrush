@@ -62,8 +62,8 @@ public class ArenaConfig {
         return new Builder("SkyrushMap1")
                 .minPlayers(2)
                 .maxPlayers(4)
-                .waitLobbyPos(new Vector3d(41.5, 20.0, 63.5))
-                .fightCenterPos(new Vector3d(41.5, 100.0, -463.5)) // Correct: -463.5
+                .waitLobbyPos(new Vector3d(41.5, 21.0, 63.5))
+                .fightCenterPos(new Vector3d(41.5, 101.0, -463.5)) // Correct: -463.5
                 .spawnRadius(18.0)
                 .countdownSeconds(10)
                 .build();

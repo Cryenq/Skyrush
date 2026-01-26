@@ -11,6 +11,8 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.WorldConfig;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.universe.Universe;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -18,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Singleton manager for all active game arenas.
@@ -89,6 +92,13 @@ public class GameManager {
             // TODO: Teleport to existing arena's wait lobby
             LOGGER.atInfo().log("[GameManager] Player %s joining existing arena %s",
                     playerRef.getUsername(), arena.getArenaId());
+            // Safe teleport for existing arena logic
+            // Assuming the arena instance exists
+            if (arena.getInstanceWorld() != null) {
+                // We can use the same logic or let GameManager handle it?
+                // Currently addPlayer handles it if instanceWorld is set!
+                // And since arena exists and is waiting, instanceWorld SHOULD be set.
+            }
         }
 
         return arena.addPlayer(playerRef, store);
@@ -111,8 +121,9 @@ public class GameManager {
         CompletableFuture<World> instanceFuture = InstancesPlugin.get()
                 .spawnInstance(config.getTemplateName(), currentWorld, returnPoint);
 
-        // Use the proper API to teleport player to the loading instance
-        InstancesPlugin.teleportPlayerToLoadingInstance(playerEntityRef, store, instanceFuture, null);
+        // Use custom teleport logic to ensure valid spawn location (0.5, 65, 0.5)
+        // instead of default world spawn which might be in void.
+        teleportToNewArena(playerEntityRef, store, instanceFuture, currentWorld);
 
         instanceFuture.thenAccept(world -> {
             if (world != null) {
@@ -133,6 +144,57 @@ public class GameManager {
         });
 
         return arena;
+    }
+
+    private void teleportToNewArena(@Nonnull Ref<EntityStore> entityRef, @Nonnull Store<EntityStore> store,
+            @Nonnull CompletableFuture<World> worldFuture, @Nonnull World originalWorld) {
+
+        // Capture state for fallback
+        TransformComponent transformComponent = store.getComponent(entityRef, TransformComponent.getComponentType());
+        Transform originalPosition = transformComponent != null ? transformComponent.getTransform().clone() : null;
+
+        PlayerRef playerRefComponent = store.getComponent(entityRef, PlayerRef.getComponentType());
+        if (playerRefComponent == null)
+            return;
+
+        // Execute teleport sequence
+        CompletableFuture.runAsync(playerRefComponent::removeFromStore, originalWorld)
+                .thenCombine(worldFuture.orTimeout(1L, TimeUnit.MINUTES), (ignored, world) -> world)
+                .thenCompose(world -> {
+                    // Custom Spawn Point: 41.5, 21.0, 63.5
+                    Transform spawnPoint = new Transform(new Vector3d(41.5, 21.0, 63.5),
+                            new com.hypixel.hytale.math.vector.Vector3f(0f, 0f, 0f));
+                    return world.addPlayer(playerRefComponent, spawnPoint, true, false);
+                })
+                .whenComplete((ret, ex) -> {
+                    if (ex != null) {
+                        LOGGER.atSevere().withCause(ex).log("Failed to send %s to new arena",
+                                playerRefComponent.getUsername());
+                    }
+
+                    // Fallback if teleport failed (ret is null usually means success in some APIs,
+                    // but addPlayer returns a Ref if successful?
+                    // Wait, World.addPlayer returns CompletableFuture<Ref<EntityStore>>?
+                    // InstancesPlugin logic checks `if (ret == null)` for FAILURE fallback.
+                    // Let's verify return type of addPlayer.
+                    // InstancesPlugin.java:
+                    // .thenCompose(world -> world.addPlayer(...))
+                    // .whenComplete((ret, ex) -> { if (ret == null) { fallback... } })
+                    // So if ret is null, it failed?
+                    // Actually, let's assume if ex != null it failed.
+
+                    if (ex != null || ret == null) {
+                        // Attempt fallback
+                        if (originalWorld.isAlive() && originalPosition != null) {
+                            originalWorld.addPlayer(playerRefComponent, originalPosition, true, false);
+                        } else {
+                            World defaultWorld = Universe.get().getDefaultWorld();
+                            if (defaultWorld != null) {
+                                defaultWorld.addPlayer(playerRefComponent, null, true, false);
+                            }
+                        }
+                    }
+                });
     }
 
     /**
