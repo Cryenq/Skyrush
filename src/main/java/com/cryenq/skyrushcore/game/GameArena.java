@@ -75,6 +75,27 @@ public class GameArena {
     public void removePlayer(@Nonnull PlayerRef playerRef) {
         players.remove(playerRef);
         LOGGER.atInfo().log("[GameArena] Player %s left arena %s", playerRef.getUsername(), arenaId);
+
+        // If game is in progress/starting, check if we need to end it
+        if (state == GameState.INGAME || state == GameState.STARTING) {
+            checkWinCondition();
+        }
+    }
+
+    // Extracted win check for reuse
+    private void checkWinCondition() {
+        int alivePlayers = players.size();
+
+        if (alivePlayers <= 1) {
+            if (alivePlayers == 1) {
+                PlayerRef winner = players.get(0);
+                broadcastMessage("§6§l" + winner.getUsername() + " wins!");
+            } else {
+                broadcastMessage("§7No winner - game ended.");
+            }
+            state = GameState.ENDING;
+            endingTicks = 0;
+        }
     }
 
     public boolean hasPlayer(@Nonnull PlayerRef playerRef) {
@@ -119,18 +140,7 @@ public class GameArena {
 
     private void tickInGame() {
         // Check win condition - last player standing
-        int alivePlayers = players.size();
-
-        if (alivePlayers <= 1) {
-            if (alivePlayers == 1) {
-                PlayerRef winner = players.get(0);
-                broadcastMessage("§6§l" + winner.getUsername() + " wins!");
-            } else {
-                broadcastMessage("§7No winner - game ended.");
-            }
-            state = GameState.ENDING;
-            endingTicks = 0;
-        }
+        checkWinCondition();
     }
 
     private void tickEnding(@Nonnull Store<EntityStore> store) {
@@ -166,6 +176,18 @@ public class GameArena {
 
         broadcastMessage("§6Admin force-started the game!");
         startCountdown();
+    }
+
+    /**
+     * Force end by admin
+     */
+    public void forceEnd() {
+        if (state == GameState.ENDING)
+            return;
+
+        broadcastMessage("§c§lRound force-ended by admin!");
+        state = GameState.ENDING;
+        endingTicks = 0;
     }
 
     private void startGame(@Nonnull Store<EntityStore> store) {
@@ -283,5 +305,9 @@ public class GameArena {
 
     public World getInstanceWorld() {
         return instanceWorld;
+    }
+
+    public List<PlayerRef> getPlayers() {
+        return players;
     }
 }

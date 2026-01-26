@@ -5,11 +5,16 @@ import com.cryenq.skyrushcore.command.LobbyCommand;
 import com.cryenq.skyrushcore.command.SetLobbyCommand;
 import com.cryenq.skyrushcore.command.SkyrushDashboardCommand;
 import com.cryenq.skyrushcore.command.StartCommand;
+import com.cryenq.skyrushcore.command.EndRoundCommand;
 import com.cryenq.skyrushcore.config.ConfigManager;
 import com.cryenq.skyrushcore.game.GameLoopSystem;
 import com.cryenq.skyrushcore.game.GameManager;
 import com.cryenq.skyrushcore.interactions.OpenLobbySelectorPageInteraction;
+import com.cryenq.skyrushcore.listener.BlockProtectionListener;
+import com.cryenq.skyrushcore.listener.PlayerDismissListener;
 import com.cryenq.skyrushcore.listener.PlayerJoinListener;
+import com.hypixel.hytale.server.core.event.events.player.PlayerDisconnectEvent;
+import com.hypixel.hytale.server.core.event.events.player.PlayerInteractEvent;
 
 import com.cryenq.skyrushcore.manager.InstanceManager;
 import com.cryenq.skyrushcore.manager.LobbyInventoryManager;
@@ -123,7 +128,17 @@ public class SkyrushCorePlugin extends JavaPlugin {
 
         // Register GameLoopSystem for minigame tick updates
         this.getEntityStoreRegistry().registerSystem(new GameLoopSystem());
-        LOGGER.atInfo().log("[SkyrushCore] GameLoopSystem registered");
+        // Register disconnect listener
+        // Register disconnect listener
+        PlayerDismissListener dismissListener = new PlayerDismissListener();
+        this.getEventRegistry().register(PlayerDisconnectEvent.class, e -> dismissListener.onPlayerDisconnect(e));
+
+        // Register lobby protection
+        BlockProtectionListener blockProtection = new BlockProtectionListener();
+        this.getEventRegistry().<String, PlayerInteractEvent>registerGlobal(PlayerInteractEvent.class,
+                blockProtection::onPlayerInteract);
+
+        LOGGER.atInfo().log("[SkyrushCore] Listeners registered");
 
         LOGGER.atInfo().log("[SkyrushCore] Plugin setup complete! Ready to serve minigames.");
     }
@@ -183,6 +198,9 @@ public class SkyrushCorePlugin extends JavaPlugin {
 
         this.getCommandRegistry().registerCommand(new StartCommand());
         LOGGER.atInfo().log("[SkyrushCore] Registered /start command");
+
+        this.getCommandRegistry().registerCommand(new EndRoundCommand());
+        LOGGER.atInfo().log("[SkyrushCore] Registered /endround command");
     }
 
     /**

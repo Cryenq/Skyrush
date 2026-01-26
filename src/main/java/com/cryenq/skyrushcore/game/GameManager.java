@@ -159,6 +159,21 @@ public class GameManager {
     }
 
     /**
+     * Finds the arena a player entity is currently in.
+     */
+    @Nullable
+    public GameArena findArenaForEntity(@Nonnull Ref<EntityStore> playerEntityRef) {
+        for (GameArena arena : activeArenas) {
+            for (PlayerRef player : arena.getPlayers()) {
+                if (playerEntityRef.equals(player.getReference())) {
+                    return arena;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * Gets all arenas in WAITING state.
      */
     @Nonnull
