@@ -14,7 +14,7 @@ import com.cryenq.skyrushcore.listener.BlockProtectionListener;
 import com.cryenq.skyrushcore.listener.PlayerDismissListener;
 import com.cryenq.skyrushcore.listener.PlayerJoinListener;
 import com.hypixel.hytale.server.core.event.events.player.PlayerDisconnectEvent;
-import com.hypixel.hytale.server.core.event.events.player.PlayerInteractEvent;
+import com.hypixel.hytale.server.core.event.events.player.PlayerMouseButtonEvent;
 
 import com.cryenq.skyrushcore.manager.InstanceManager;
 import com.cryenq.skyrushcore.manager.LobbyInventoryManager;
@@ -128,6 +128,8 @@ public class SkyrushCorePlugin extends JavaPlugin {
 
         // Register GameLoopSystem for minigame tick updates
         this.getEntityStoreRegistry().registerSystem(new GameLoopSystem());
+        // Register PlayerDeathSystem to track player deaths
+        this.getEntityStoreRegistry().registerSystem(new com.cryenq.skyrushcore.game.PlayerDeathSystem());
         // Register disconnect listener
         // Register disconnect listener
         PlayerDismissListener dismissListener = new PlayerDismissListener();
@@ -135,8 +137,8 @@ public class SkyrushCorePlugin extends JavaPlugin {
 
         // Register lobby protection
         BlockProtectionListener blockProtection = new BlockProtectionListener();
-        this.getEventRegistry().<String, PlayerInteractEvent>registerGlobal(PlayerInteractEvent.class,
-                blockProtection::onPlayerInteract);
+        this.getEventRegistry().<Void, PlayerMouseButtonEvent>registerGlobal(PlayerMouseButtonEvent.class,
+                blockProtection::onPlayerClick);
 
         LOGGER.atInfo().log("[SkyrushCore] Listeners registered");
 

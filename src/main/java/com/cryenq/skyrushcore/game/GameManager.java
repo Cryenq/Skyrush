@@ -7,9 +7,9 @@ import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.math.vector.Transform;
 import com.hypixel.hytale.math.vector.Vector3d;
-import com.hypixel.hytale.math.vector.Vector3f;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.WorldConfig;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
 import javax.annotation.Nonnull;
@@ -91,7 +91,7 @@ public class GameManager {
                     playerRef.getUsername(), arena.getArenaId());
         }
 
-        return arena.addPlayer(playerRef);
+        return arena.addPlayer(playerRef, store);
     }
 
     /**
@@ -116,6 +116,9 @@ public class GameManager {
 
         instanceFuture.thenAccept(world -> {
             if (world != null) {
+                WorldConfig worldConfig = world.getWorldConfig();
+                worldConfig.setDeleteOnRemove(true);
+                worldConfig.markChanged();
                 arena.setInstanceWorld(world);
                 LOGGER.atInfo().log("[GameManager] Instance spawned for arena %s", arena.getArenaId());
             } else {
@@ -194,6 +197,16 @@ public class GameManager {
         activeArenas.remove(arena);
         LOGGER.atInfo().log("[GameManager] Removed arena %s. Active arenas: %d",
                 arena.getArenaId(), activeArenas.size());
+    }
+
+    /**
+     * Handles player death event from PlayerDeathSystem.
+     */
+    public void handlePlayerDeath(@Nonnull Ref<EntityStore> playerEntityRef, @Nonnull Store<EntityStore> store) {
+        GameArena arena = findArenaForEntity(playerEntityRef);
+        if (arena != null) {
+            arena.onPlayerDeath(playerEntityRef, store);
+        }
     }
 
     public int getActiveArenaCount() {

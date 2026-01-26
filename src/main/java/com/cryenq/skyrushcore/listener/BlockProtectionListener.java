@@ -4,7 +4,8 @@ import com.cryenq.skyrushcore.game.GameArena;
 import com.cryenq.skyrushcore.game.GameManager;
 import com.cryenq.skyrushcore.game.GameState;
 import com.hypixel.hytale.component.Ref;
-import com.hypixel.hytale.server.core.event.events.player.PlayerInteractEvent;
+import com.hypixel.hytale.protocol.MouseButtonState;
+import com.hypixel.hytale.server.core.event.events.player.PlayerMouseButtonEvent;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
 /**
@@ -13,7 +14,11 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
  */
 public class BlockProtectionListener {
 
-    public void onPlayerInteract(PlayerInteractEvent event) {
+    public void onPlayerClick(PlayerMouseButtonEvent event) {
+        if (event.getMouseButton().state != MouseButtonState.Pressed) {
+            return;
+        }
+
         Ref<EntityStore> playerEntityRef = event.getPlayerRef();
 
         // Check if player is in an arena using entity ref
