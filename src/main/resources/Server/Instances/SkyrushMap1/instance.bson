@@ -49,7 +49,7 @@
   "GameplayConfig": "Default",
   "IsCompassUpdating": false,
   "IsSavingPlayers": false,
-  "IsSavingChunks": true,
+  "IsSavingChunks": false,
   "SaveNewChunks": true,
   "IsUnloadingChunks": false,
   "IsObjectiveMarkersEnabled": true,

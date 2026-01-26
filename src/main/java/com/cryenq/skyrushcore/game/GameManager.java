@@ -1,0 +1,196 @@
+package com.cryenq.skyrushcore.game;
+
+import com.cryenq.skyrushcore.SkyrushCorePlugin;
+import com.hypixel.hytale.builtin.instances.InstancesPlugin;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.logger.HytaleLogger;
+import com.hypixel.hytale.math.vector.Transform;
+import com.hypixel.hytale.math.vector.Vector3d;
+import com.hypixel.hytale.math.vector.Vector3f;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Singleton manager for all active game arenas.
+ * Handles arena creation, player queuing, and tick distribution.
+ */
+public class GameManager {
+
+    private static final HytaleLogger LOGGER = HytaleLogger.forEnclosingClass();
+
+    private static GameManager instance;
+
+    private final List<GameArena> activeArenas;
+    private final ArenaConfig defaultConfig;
+
+    private GameManager() {
+        this.activeArenas = new CopyOnWriteArrayList<>();
+        this.defaultConfig = ArenaConfig.skyrushDefault();
+        LOGGER.atInfo().log("[GameManager] Initialized");
+    }
+
+    public static GameManager get() {
+        if (instance == null) {
+            instance = new GameManager();
+        }
+        return instance;
+    }
+
+    /**
+     * Called by GameLoopSystem every tick.
+     * Distributes tick to all active arenas.
+     */
+    public void tickAllArenas(@Nonnull Store<EntityStore> store) {
+        for (GameArena arena : activeArenas) {
+            arena.tick(store);
+        }
+    }
+
+    /**
+     * Join queue - finds existing arena or creates new one.
+     * 
+     * @param playerRef    The player to add
+     * @param currentWorld The player's current world (for return point)
+     * @return true if successfully queued
+     */
+    public boolean joinQueue(@Nonnull PlayerRef playerRef, @Nonnull World currentWorld) {
+        // Check if player is already in an arena
+        GameArena existingArena = findArenaForPlayer(playerRef);
+        if (existingArena != null) {
+            LOGGER.atInfo().log("[GameManager] Player %s already in arena %s",
+                    playerRef.getUsername(), existingArena.getArenaId());
+            return false;
+        }
+
+        // Find waiting arena with space
+        GameArena arena = findWaitingArena();
+
+        if (arena == null) {
+            // Create new arena
+            arena = createArena(defaultConfig, currentWorld, playerRef);
+            if (arena == null) {
+                LOGGER.atWarning().log("[GameManager] Failed to create arena for player %s",
+                        playerRef.getUsername());
+                return false;
+            }
+        }
+
+        return arena.addPlayer(playerRef);
+    }
+
+    /**
+     * Creates a new arena from config.
+     */
+    @Nullable
+    public GameArena createArena(@Nonnull ArenaConfig config, @Nonnull World currentWorld,
+            @Nonnull PlayerRef firstPlayer) {
+        GameArena arena = new GameArena(config);
+        activeArenas.add(arena);
+
+        // Get return point (current player position)
+        Transform returnPoint = new Transform(
+                new Vector3d(0, 100, 0), // Default return point
+                new Vector3f(0, 0, 0));
+
+        // Spawn instance asynchronously
+        InstancesPlugin.get()
+                .spawnInstance(config.getTemplateName(), currentWorld, returnPoint)
+                .thenAccept(world -> {
+                    if (world != null) {
+                        arena.setInstanceWorld(world);
+                        LOGGER.atInfo().log("[GameManager] Instance spawned for arena %s", arena.getArenaId());
+
+                        // Teleport first player to wait lobby
+                        teleportToWaitLobby(firstPlayer, world, config);
+                    } else {
+                        LOGGER.atSevere().log("[GameManager] Failed to spawn instance for arena %s",
+                                arena.getArenaId());
+                        activeArenas.remove(arena);
+                    }
+                })
+                .exceptionally(ex -> {
+                    LOGGER.atSevere().withCause(ex).log("[GameManager] Exception spawning instance");
+                    activeArenas.remove(arena);
+                    return null;
+                });
+
+        return arena;
+    }
+
+    private void teleportToWaitLobby(@Nonnull PlayerRef playerRef, @Nonnull World world, @Nonnull ArenaConfig config) {
+        Vector3d lobbyPos = config.getWaitLobbyPos();
+
+        // Use world.execute for thread-safe world access
+        world.execute(() -> {
+            Ref<EntityStore> entityRef = playerRef.getReference();
+            if (entityRef != null) {
+                var teleport = com.hypixel.hytale.server.core.modules.entity.teleport.Teleport
+                        .createForPlayer(world, lobbyPos, new Vector3f(0, 0, 0));
+                world.getEntityStore().getStore().addComponent(entityRef,
+                        com.hypixel.hytale.server.core.modules.entity.teleport.Teleport.getComponentType(),
+                        teleport);
+            }
+        });
+    }
+
+    /**
+     * Finds an arena in WAITING state with available space.
+     */
+    @Nullable
+    private GameArena findWaitingArena() {
+        for (GameArena arena : activeArenas) {
+            if (arena.getState() == GameState.WAITING && !arena.isFull() && arena.getInstanceWorld() != null) {
+                return arena;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Finds the arena a player is currently in.
+     */
+    @Nullable
+    public GameArena findArenaForPlayer(@Nonnull PlayerRef playerRef) {
+        for (GameArena arena : activeArenas) {
+            if (arena.hasPlayer(playerRef)) {
+                return arena;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Gets all arenas in WAITING state.
+     */
+    @Nonnull
+    public List<GameArena> getWaitingArenas() {
+        List<GameArena> waiting = new ArrayList<>();
+        for (GameArena arena : activeArenas) {
+            if (arena.getState() == GameState.WAITING) {
+                waiting.add(arena);
+            }
+        }
+        return waiting;
+    }
+
+    /**
+     * Removes an arena from tracking (called by arena on cleanup).
+     */
+    public void removeArena(@Nonnull GameArena arena) {
+        activeArenas.remove(arena);
+        LOGGER.atInfo().log("[GameManager] Removed arena %s. Active arenas: %d",
+                arena.getArenaId(), activeArenas.size());
+    }
+
+    public int getActiveArenaCount() {
+        return activeArenas.size();
+    }
+}

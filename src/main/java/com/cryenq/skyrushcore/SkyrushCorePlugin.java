@@ -1,9 +1,13 @@
 package com.cryenq.skyrushcore;
 
+import com.cryenq.skyrushcore.command.JoinArenaCommand;
 import com.cryenq.skyrushcore.command.LobbyCommand;
 import com.cryenq.skyrushcore.command.SetLobbyCommand;
 import com.cryenq.skyrushcore.command.SkyrushDashboardCommand;
+import com.cryenq.skyrushcore.command.StartCommand;
 import com.cryenq.skyrushcore.config.ConfigManager;
+import com.cryenq.skyrushcore.game.GameLoopSystem;
+import com.cryenq.skyrushcore.game.GameManager;
 import com.cryenq.skyrushcore.interactions.OpenLobbySelectorPageInteraction;
 import com.cryenq.skyrushcore.listener.PlayerJoinListener;
 
@@ -113,6 +117,14 @@ public class SkyrushCorePlugin extends JavaPlugin {
         // Register commands
         registerCommands();
 
+        // Initialize GameManager singleton
+        GameManager.get();
+        LOGGER.atInfo().log("[SkyrushCore] GameManager initialized");
+
+        // Register GameLoopSystem for minigame tick updates
+        this.getEntityStoreRegistry().registerSystem(new GameLoopSystem());
+        LOGGER.atInfo().log("[SkyrushCore] GameLoopSystem registered");
+
         LOGGER.atInfo().log("[SkyrushCore] Plugin setup complete! Ready to serve minigames.");
     }
 
@@ -126,7 +138,6 @@ public class SkyrushCorePlugin extends JavaPlugin {
         // Check if this is the lobby world
         assert player.getWorld() != null;
         String worldName = player.getWorld().getName();
-
 
         var lobbySpawn = instanceManager.getLobbySpawn();
 
@@ -142,7 +153,8 @@ public class SkyrushCorePlugin extends JavaPlugin {
      */
     private void registerInteractions() {
         this.getCodecRegistry(Interaction.CODEC)
-            .register("OpenLobbySelectorPage", OpenLobbySelectorPageInteraction.class,OpenLobbySelectorPageInteraction.CODEC);
+                .register("OpenLobbySelectorPage", OpenLobbySelectorPageInteraction.class,
+                        OpenLobbySelectorPageInteraction.CODEC);
 
     }
 
@@ -164,6 +176,13 @@ public class SkyrushCorePlugin extends JavaPlugin {
 
         this.getCommandRegistry().registerCommand(new SkyrushDashboardCommand());
         LOGGER.atInfo().log("[SkyrushCore] Registered /dashboard command for Dashboard!");
+
+        // Minigame commands
+        this.getCommandRegistry().registerCommand(new JoinArenaCommand());
+        LOGGER.atInfo().log("[SkyrushCore] Registered /join command");
+
+        this.getCommandRegistry().registerCommand(new StartCommand());
+        LOGGER.atInfo().log("[SkyrushCore] Registered /start command");
     }
 
     /**
