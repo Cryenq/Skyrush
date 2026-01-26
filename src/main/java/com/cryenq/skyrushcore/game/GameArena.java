@@ -5,7 +5,6 @@ import com.hypixel.hytale.builtin.instances.InstancesPlugin;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.logger.HytaleLogger;
-import com.hypixel.hytale.math.vector.Transform;
 import com.hypixel.hytale.math.vector.Vector3d;
 import com.hypixel.hytale.math.vector.Vector3f;
 import com.hypixel.hytale.server.core.Message;
@@ -23,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Represents a single minigame arena instance.
@@ -37,7 +37,6 @@ public class GameArena {
     private final ArenaConfig config;
     private final List<PlayerRef> players;
     private final java.util.Map<PlayerRef, Integer> playerLives; // Track lives
-    private final java.util.Map<PlayerRef, Integer> playerSpawnIndices; // Track spawn slots
     private final Random random;
 
     private GameState state;
@@ -50,8 +49,7 @@ public class GameArena {
         this.arenaId = "arena-" + UUID.randomUUID().toString().substring(0, 8);
         this.config = config;
         this.players = new ArrayList<>();
-        this.playerLives = new java.util.concurrent.ConcurrentHashMap<>();
-        this.playerSpawnIndices = new java.util.concurrent.ConcurrentHashMap<>();
+        this.playerLives = new ConcurrentHashMap<>();
         this.random = new Random();
         this.state = GameState.WAITING;
         this.countdownTicks = 0;
@@ -66,7 +64,7 @@ public class GameArena {
         if (players.size() >= config.getMaxPlayers()) {
             return false;
         }
-        if (state != GameState.WAITING) {
+        if (state != GameState.WAITING && state != GameState.STARTING) {
             return false;
         }
 
@@ -78,8 +76,12 @@ public class GameArena {
         // Check if we need to shorten the timer
         if (state == GameState.STARTING && players.size() >= config.getMaxPlayers()) {
             int shortCountdown = 5 * TICKS_PER_SECOND;
-            if (countdownTicks < (config.getCountdownSeconds() * TICKS_PER_SECOND) - shortCountdown) {
-                // Logic handled in tick
+            int totalTicks = config.getCountdownSeconds() * TICKS_PER_SECOND;
+            int targetTicks = totalTicks - shortCountdown;
+
+            if (countdownTicks < targetTicks) {
+                countdownTicks = targetTicks;
+                broadcastMessage("§eTimer shortened! Starting soon...");
             }
         }
 
@@ -112,9 +114,6 @@ public class GameArena {
     /**
      * Handles player death.
      */
-    /**
-     * Handles player death.
-     */
     private final java.util.Queue<Ref<EntityStore>> pendingDeaths = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
     /**
@@ -142,7 +141,7 @@ public class GameArena {
             }
             // Teleport back to lobby spawn
             for (PlayerRef p : players) {
-                if (p.getReference().equals(playerEntityRef)) {
+                if (playerEntityRef.equals(p.getReference())) {
                     teleportPlayer(store, p, new Vector3d(41.5, 21.0, 63.5), 0f);
                     break;
                 }
@@ -152,7 +151,7 @@ public class GameArena {
 
         PlayerRef playerRef = null;
         for (PlayerRef p : players) {
-            if (p.getReference().equals(playerEntityRef)) {
+            if (playerEntityRef.equals(p.getReference())) {
                 playerRef = p;
                 break;
             }
@@ -184,8 +183,7 @@ public class GameArena {
             }
 
         } else {
-            broadcastMessage("§c§l" + playerRef.getUsername() + " has been eliminated!");
-            eliminatePlayer(playerRef);
+            eliminatePlayer(playerRef, store);
         }
 
         checkWinCondition();
@@ -196,7 +194,7 @@ public class GameArena {
         if (spawnPoints == null || spawnPoints.isEmpty())
             return null;
 
-        ArenaConfig.SpawnPoint bestPoint = spawnPoints.get(0);
+        ArenaConfig.SpawnPoint bestPoint = spawnPoints.getFirst();
         double maxMinDist = -1.0;
         boolean solo = true;
 
@@ -226,54 +224,15 @@ public class GameArena {
         return bestPoint;
     }
 
-    private void eliminatePlayer(PlayerRef playerRef) {
-        // Send to hub or spectator mode?
-        // User said: "Players with 2 deaths will be eliminated and sent back to the
-        // hub."
-        players.remove(playerRef); // Remove from active players list so they don't count for win condition
-
-        Ref<EntityStore> playerEntity = playerRef.getReference();
-        if (playerEntity != null) {
-            // Need access to store here, but this method doesn't have it passed in.
-            // We might need to schedule it or access global store if possible (unsafe).
-            // Better: Mark for removal and handle in tick? Or pass store to onPlayerDeath.
-            // Since onPlayerDeath usually comes from a System we can pass store?
-            // Actually `PlayerDeathSystem` has store. But `GameManager` delegates.
-            // `GameManager` doesn't have store in `handlePlayerDeath`.
-            // We should just use `InstancesPlugin.get().getEntityStore()` as strictly
-            // speaking we are on server thread hopefully?
-            // Or better, use `SkyrushCorePlugin.get().getInstanceManager().sendToHub(...)`
-            // which requires store.
-            // Let's assume we can get store or defer it.
-            // For now, let's use the `InstancesPlugin` store access if safe, or better yet,
-            // just effectively remove them from the game logic
-            // and let them respawn, then next tick send them to hub?
-
-            // Let's try to get provided store from somewhere or just use `removePlayer`
-            // logic which effectively "kills" them from game.
-            // The actual teleport to hub might need a valid store.
-            // `GameLoopSystem` calls `tick(store)`, so inside `tick` we have store.
-            // We can add them to a "toKick" list?
-
-            // Simplified: Just remove from players list (done). logic will see them as
-            // gone.
-            // They are still in world. We need to teleport them.
-            // We'll queue them for hub transfer in main tick?
-            // Or just call `cleanup` style logic for single player.
-
-            // Let's defer to main tick loop for safety if we don't have store.
-            // Ideally onPlayerDeath should accept Store.
-        }
-    }
-
     // Extracted win check for reuse
     private void checkWinCondition() {
         int alivePlayers = players.size();
 
         if (alivePlayers <= 1) {
             if (alivePlayers == 1) {
-                PlayerRef winner = players.get(0);
+                PlayerRef winner = players.getFirst();
                 broadcastMessage("§6§l" + winner.getUsername() + " wins!");
+                // winner logic here if needed
             } else {
                 broadcastMessage("§7No winner - game ended.");
             }
@@ -317,13 +276,6 @@ public class GameArena {
 
         int totalCountdownTicks = requiredSeconds * TICKS_PER_SECOND;
 
-        // If we switched from 30s to 5s and we are already past the new limit, or close
-        // to it, handle gracefully?
-        // Simplest: just use the current calculated `remainingSeconds` based on
-        // `totalCountdownTicks`.
-        // If `countdownTicks` > `totalCountdownTicks`, it will start immediately next
-        // tick.
-
         int remainingSeconds = (totalCountdownTicks - countdownTicks) / TICKS_PER_SECOND;
 
         // Prevent negative announcement spam if we switched modes
@@ -333,9 +285,7 @@ public class GameArena {
         // Announce countdown at specific seconds
         boolean shouldAnnounce = (countdownTicks % TICKS_PER_SECOND == 0);
 
-        // Logic to not spam if we are "overtime" due to switch
-        if (shouldAnnounce && remainingSeconds <= 10 && remainingSeconds > 0) {
-            // Only announce generic counts: 30, 15, 10, 5, 4, 3, 2, 1
+        if (shouldAnnounce && remainingSeconds > 0) {
             if (remainingSeconds == 30 || remainingSeconds == 15 || remainingSeconds <= 10) {
                 String color = remainingSeconds <= 3 ? "§c" : "§e";
                 broadcastMessage(color + "Starting in " + remainingSeconds + "...");
@@ -356,9 +306,21 @@ public class GameArena {
     private void tickEnding(@Nonnull Store<EntityStore> store) {
         endingTicks++;
 
-        // Wait 3 seconds before cleanup
-        if (endingTicks >= 3 * TICKS_PER_SECOND) {
-            cleanup(store);
+        // At 3 seconds: Send everyone to hub
+        if (endingTicks == 3 * TICKS_PER_SECOND) {
+            LOGGER.atInfo().log("[GameArena] Ending game, sending players to hub...");
+            for (PlayerRef playerRef : new ArrayList<>(players)) {
+                Ref<EntityStore> playerEntity = playerRef.getReference();
+                if (playerEntity != null) {
+                    SkyrushCorePlugin.get().getInstanceManager().sendToHub(store, playerEntity, playerRef);
+                }
+            }
+            players.clear();
+        }
+
+        // At 4 seconds: Remove instance (giving time for teleports)
+        if (endingTicks == 4 * TICKS_PER_SECOND) {
+            cleanup();
         }
     }
 
@@ -429,8 +391,6 @@ public class GameArena {
 
             // Assign spawn index (round robin)
             int spawnIndex = i % spawnPoints.size();
-            playerSpawnIndices.put(playerRef, spawnIndex);
-
             ArenaConfig.SpawnPoint spawn = spawnPoints.get(spawnIndex);
 
             // Teleport player
@@ -459,17 +419,22 @@ public class GameArena {
         }
     }
 
-    private void cleanup(@Nonnull Store<EntityStore> store) {
-        LOGGER.atInfo().log("[GameArena] Cleaning up arena %s", arenaId);
+    private void eliminatePlayer(PlayerRef playerRef, Store<EntityStore> store) {
+        broadcastMessage("§c§l" + playerRef.getUsername() + " has been eliminated!");
 
-        // Send all remaining players back to hub
-        for (PlayerRef playerRef : new ArrayList<>(players)) {
-            Ref<EntityStore> playerEntity = playerRef.getReference();
-            if (playerEntity != null) {
-                SkyrushCorePlugin.get().getInstanceManager().sendToHub(store, playerEntity, playerRef);
-            }
+        // Remove from active game logic
+        players.remove(playerRef);
+        playerLives.remove(playerRef);
+
+        // Send back to hub immediately
+        Ref<EntityStore> playerEntity = playerRef.getReference();
+        if (playerEntity != null) {
+            SkyrushCorePlugin.get().getInstanceManager().sendToHub(store, playerEntity, playerRef);
         }
-        players.clear();
+    }
+
+    private void cleanup() {
+        LOGGER.atInfo().log("[GameArena] Cleaning up arena %s", arenaId);
 
         // SAFELY remove instance - verify it's actually an instance world!
         if (instanceWorldName != null && instanceWorldName.startsWith("instance-")) {

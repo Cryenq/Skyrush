@@ -90,10 +90,10 @@ public class ArenaConfig {
         List<SpawnPoint> spawns = new ArrayList<>();
         // 59.5 100 -463.5 richtung westen (90)
         spawns.add(new SpawnPoint(new Vector3d(59.5, 100, -463.5), 90f));
-        // 41.5 100 -481.5 richtung süden (0)
-        spawns.add(new SpawnPoint(new Vector3d(41.5, 100, -481.5), 0f));
-        // 41.5 100 -445.5 richtung norden (180)
-        spawns.add(new SpawnPoint(new Vector3d(41.5, 100, -445.5), 180f));
+        // 41.5 100 -481.5 richtung eher norden, muss nach süden schauen (180)
+        spawns.add(new SpawnPoint(new Vector3d(41.5, 100, -481.5), 180f));
+        // 41.5 100 -445.5 richtung eher süden, muss nach norden schauen (0)
+        spawns.add(new SpawnPoint(new Vector3d(41.5, 100, -445.5), 0f));
         // 23.5 100 -463.5 richtung osten (-90)
         spawns.add(new SpawnPoint(new Vector3d(23.5, 100, -463.5), -90f));
 
