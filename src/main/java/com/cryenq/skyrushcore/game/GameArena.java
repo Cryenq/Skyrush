@@ -36,6 +36,7 @@ public class GameArena {
 
     private GameState state;
     private World instanceWorld;
+    private String instanceWorldName; // Store name for safe deletion
     private int countdownTicks;
     private int endingTicks;
 
@@ -228,11 +229,16 @@ public class GameArena {
         }
         players.clear();
 
-        // Remove instance
-        if (instanceWorld != null) {
-            InstancesPlugin.safeRemoveInstance(instanceWorld);
-            instanceWorld = null;
+        // SAFELY remove instance - verify it's actually an instance world!
+        if (instanceWorldName != null && instanceWorldName.startsWith("instance-")) {
+            LOGGER.atInfo().log("[GameArena] Removing instance world: %s", instanceWorldName);
+            InstancesPlugin.safeRemoveInstance(instanceWorldName);
+        } else {
+            LOGGER.atWarning().log("[GameArena] NOT removing world '%s' - doesn't look like an instance!",
+                    instanceWorldName);
         }
+        instanceWorld = null;
+        instanceWorldName = null;
 
         // Remove from GameManager
         GameManager.get().removeArena(this);
@@ -271,6 +277,8 @@ public class GameArena {
 
     public void setInstanceWorld(@Nonnull World world) {
         this.instanceWorld = world;
+        this.instanceWorldName = world.getName(); // Store name for safe deletion
+        LOGGER.atInfo().log("[GameArena] Instance world set: %s", instanceWorldName);
     }
 
     public World getInstanceWorld() {
