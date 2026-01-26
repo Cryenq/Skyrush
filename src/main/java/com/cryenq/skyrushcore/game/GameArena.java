@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Represents a single minigame arena instance.
@@ -50,7 +51,7 @@ public class GameArena {
     public GameArena(@Nonnull ArenaConfig config) {
         this.arenaId = "arena-" + UUID.randomUUID().toString().substring(0, 8);
         this.config = config;
-        this.players = new ArrayList<>();
+        this.players = new CopyOnWriteArrayList<>();
         this.playerLives = new ConcurrentHashMap<>();
         this.random = new Random();
         this.state = GameState.WAITING;
@@ -463,16 +464,22 @@ public class GameArena {
         if (endingTicks == 3 * TICKS_PER_SECOND) {
             LOGGER.atInfo().log("[GameArena] Ending game, sending players to hub...");
             for (PlayerRef playerRef : new ArrayList<>(players)) {
-                Ref<EntityStore> playerEntity = playerRef.getReference();
-                if (playerEntity != null) {
-                    // Safe transfer: Reset state
-                    store.removeComponent(playerEntity, DeathComponent.getComponentType());
-                    EntityStatMap stats = store.getComponent(playerEntity, EntityStatMap.getComponentType());
-                    if (stats != null) {
-                        stats.maximizeStatValue(DefaultEntityStatTypes.getHealth());
-                    }
+                try {
+                    Ref<EntityStore> playerEntity = playerRef.getReference();
+                    if (playerEntity != null) {
+                        // Safe transfer: Reset state
+                        // CommandBuffer restricted, using direct removal + try-catch
+                        store.removeComponent(playerEntity, DeathComponent.getComponentType());
 
-                    SkyrushCorePlugin.get().getInstanceManager().sendToHub(store, playerEntity, playerRef);
+                        EntityStatMap stats = store.getComponent(playerEntity, EntityStatMap.getComponentType());
+                        if (stats != null) {
+                            stats.maximizeStatValue(DefaultEntityStatTypes.getHealth());
+                        }
+
+                        SkyrushCorePlugin.get().getInstanceManager().sendToHub(store, playerEntity, playerRef);
+                    }
+                } catch (Exception e) {
+                    LOGGER.atSevere().withCause(e).log("Error sending player %s to hub", playerRef.getUsername());
                 }
             }
             players.clear();
@@ -563,9 +570,35 @@ public class GameArena {
         if (instanceWorld == null)
             return;
 
-        Ref<EntityStore> playerEntity = playerRef.getReference();
-        if (playerEntity == null)
+        // CRITICAL FIX: Resolve Ref from the Store we are using!
+        // playerRef.getReference() might return a Ref for a DIFFERENT world/store if
+        // cached/stale.
+        // We know 'store' is where the player CURRENTLY is (e.g. Hub).
+        Ref<EntityStore> playerEntity = null;
+
+        // Try to look up by UUID to ensure we get the Ref for THIS store
+        try {
+            EntityStore es = store.getExternalData();
+            if (es != null) {
+                playerEntity = es.getRefFromUUID(playerRef.getUuid());
+            }
+        } catch (Exception e) {
+            // Fallback to playerRef if access fails
+            playerEntity = playerRef.getReference();
+        }
+
+        if (playerEntity == null) {
+            // Last resort
+            playerEntity = playerRef.getReference();
+        }
+
+        if (playerEntity == null) {
+            LOGGER.atWarning().log("Could not find entity ref for player %s", playerRef.getUsername());
             return;
+        }
+
+        // Validate Ref belongs to Store (if method exists) or just try
+        // The crash comes from Store.getComponent calling Ref.validate.
 
         Vector3f rotation = new Vector3f(0f, yaw, 0f);
 
